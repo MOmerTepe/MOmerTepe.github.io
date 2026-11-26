@@ -27,6 +27,20 @@
   // Once one gets a separate repo, map its name in REPO_CATEGORIES instead.
   var LOCAL_PROJECTS = [
     {
+      id: 'hexcam',
+      name: 'HexCam',
+      cat: 'tools',
+      sortYear: 2026,
+      sortMonth: 11,
+      url: 'https://hexcam.app/',
+      actionLabel: 'siteLabel',
+      meta: { en: '2026 · Swift · macOS', tr: '2026 · Swift · macOS' },
+      desc: {
+        en: "openteslacam rebuilt as a native Mac app. Six Tesla dashcam and Sentry Mode cameras in sync on one timeline, with the car's speed, steering, braking and route, plus a few things the Windows app doesn't have. Coming soon to the Mac App Store.",
+        tr: "openteslacam'in yerel bir Mac uygulaması olarak yeniden yazılmış hali. Altı Tesla araç kamerası ve Nöbetçi Modu kaydını tek zaman çizgisinde senkron oynatıyor; aracın hızı, direksiyonu, freni ve rotası da yanında. Windows sürümünde olmayan birkaç özelliği de var. Yakında Mac App Store'da."
+      }
+    },
+    {
       id: 'vr-fullbody-tracking',
       cat: 'cvml',
       sortYear: 2026,
@@ -97,6 +111,7 @@
 
   // Curated rows for the home page (no API call needed there).
   var FEATURED = [
+    findLocal('hexcam'),
     OPENTESLACAM_STATIC,
     findLocal('vr-fullbody-tracking'),
     DEATHBYMEDIA_STATIC
@@ -147,6 +162,8 @@
       aboutP1: "I'm an Electrical & Electronics Engineering student at Istanbul Bilgi University, currently focused on computer vision.",
       aboutP2a: "Nearly everything I build starts as a fix for a problem I've actually run into. ",
       aboutP2b: ' began after a minor traffic accident: proving what happened meant scrubbing four dashcam feeds at once, and neither the mobile app nor the raw files made that practical. I built a tool that did, then polished it enough to publish.',
+      aboutP2c: ' Its Mac counterpart, ',
+      aboutP2d: ', is a native rewrite with a few extra features, on its way to the Mac App Store.',
       aboutP3: 'More projects are on the way as I clean them up for open source. A few favorites are below. The full list, sorted by category, lives on the projects page.',
       featuredH: 'Selected projects',
       allProjects: 'all projects →',
@@ -172,6 +189,7 @@
       nfMsg: "This page doesn't exist. Maybe it moved; maybe it never did.",
       backHome: 'back to home →',
       writeupLabel: 'writeup →',
+      siteLabel: 'hexcam.app ↗',
       playLabel: 'play →',
       titleVrp: 'vr-fullbody-tracking · Ömer Tepe',
       vrpLede: "Commercial full-body VR trackers can cost more than the headset, and single-camera tracking fails as soon as you turn around. This project tracks the whole body in SteamVR with two ordinary cameras and the GPU already in the PC.",
@@ -262,6 +280,8 @@
       aboutP1: "İstanbul Bilgi Üniversitesi'nde Elektrik-Elektronik Mühendisliği öğrencisiyim; şu sıralar ağırlıklı olarak bilgisayarlı görü (computer vision) üzerine çalışıyorum.",
       aboutP2a: 'Yaptığım hemen her şey, gerçekten karşılaştığım bir sorunu çözmek için ortaya çıkıyor. ',
       aboutP2b: ' küçük bir trafik kazasının ardından doğdu: ne olduğunu kanıtlamak dört kamera kaydını aynı anda taramayı gerektiriyordu; ne mobil uygulama ne de ham dosyalar bunu pratik kılıyordu. İşimi gören bir araç yazdım, sonra yayınlayacak hale getirdim.',
+      aboutP2c: ' Mac karşılığı ',
+      aboutP2d: ', birkaç ek özellikle baştan yazılmış yerel bir uygulama; yakında Mac App Store\'da.',
       aboutP3: 'Diğer projelerimi hazırladıkça yayınlayacağım. Öne çıkan birkaçı aşağıda. Kategorilere ayrılmış tam liste projeler sayfasında.',
       featuredH: 'Öne çıkan projeler',
       allProjects: 'tüm projeler →',
@@ -287,6 +307,7 @@
       nfMsg: 'Böyle bir sayfa yok. Belki taşındı, belki hiç olmadı.',
       backHome: 'ana sayfaya dön →',
       writeupLabel: 'detaylar →',
+      siteLabel: 'hexcam.app ↗',
       playLabel: 'oyna →',
       titleVrp: 'vr-fullbody-tracking · Ömer Tepe',
       vrpLede: "Ticari tüm vücut VR takipçileri başlığın kendisinden pahalı olabiliyor, tek kameralı takip ise arkanızı döndüğünüz anda kopuyor. Bu proje, iki sıradan kamera ve zaten kasada duran GPU ile SteamVR'da tüm vücudu takip ediyor.",
@@ -466,7 +487,7 @@
     var personal = { cvml: [], tools: [], other: [] };
     var uni = [];
     LOCAL_PROJECTS.forEach(function (p) {
-      var item = { ts: Date.UTC(p.sortYear, 6, 1), entry: p };
+      var item = { ts: Date.UTC(p.sortYear, p.sortMonth == null ? 6 : p.sortMonth, 1), entry: p };
       if (p.group === 'uni') uni.push(item);
       else personal[p.cat].push(item);
     });
