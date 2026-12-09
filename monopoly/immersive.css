@@ -17,3 +17,25 @@ body[data-view="3d"] #play-panel{border:1px solid var(--line);margin:0 0 22px;ba
 .space[data-side=top] .tokens{bottom:auto;top:16px}
 .tokens:has(.token)~.space-price{visibility:hidden}
 .card-reveal{border:1px dashed var(--muted);padding:10px 12px;font-size:13px;line-height:1.5;margin:0 0 16px;text-align:left;background:var(--wash)}.card-reveal .eyebrow{display:block;font-size:9px;margin-bottom:5px}
+/* Play-by-play captions and the drawn card, timed to the table's event timeline. */
+#narration{position:absolute;left:12px;bottom:12px;z-index:5;margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px;max-width:min(440px,calc(100% - 24px));pointer-events:none}
+#narration li{padding:7px 11px;background:color-mix(in srgb,var(--paper) 90%,transparent);border:1px solid var(--line);border-left:3px solid var(--accent);font:12px/1.45 var(--sans);box-shadow:0 4px 14px #0002;animation:reaction-in .25s ease-out}
+#narration li:not(:last-child){opacity:.62;font-size:11px}
+#narration li b{font-weight:600}
+#narration .narration-pay{border-left-color:#c58b2a}#narration .narration-card{border-left-color:#b5473a}#narration .narration-jail,#narration .narration-debt,#narration .narration-bankrupt{border-left-color:#a33}#narration .narration-buy,#narration .narration-build{border-left-color:#2f7a4f}#narration .narration-turn{border-left-color:var(--muted)}#narration .narration-win{border-left-color:#d4a72c;font-weight:600}
+#card-pop{position:absolute;right:16px;top:16px;z-index:6;width:min(300px,calc(100% - 32px));padding:16px 18px 18px;background:#fbf6ea;color:#2a241c;border:1px solid #d8cdb4;border-top:10px solid #b5473a;box-shadow:0 14px 36px #0004;animation:card-in .45s cubic-bezier(.2,.9,.3,1.2);pointer-events:none}
+#card-pop[data-deck="community"]{border-top-color:#2f6f8f}
+#card-pop .eyebrow{display:block;font:10px/1.4 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:#7a6c55;margin-bottom:8px}
+#card-pop p{margin:0;font:600 16px/1.4 var(--sans)}
+@keyframes card-in{from{opacity:0;transform:translateY(-16px) rotate(-4deg) scale(.92)}to{opacity:1;transform:none}}
+.reduce-motion #narration li,.reduce-motion #card-pop{animation:none}
+.local-player{display:grid;gap:2px}
+.bot-toggle{display:flex;align-items:center;gap:6px;font:10px var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.standings{list-style:none;margin:0 0 12px;padding:0;counter-reset:rank}
+.standings li{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line);font:13px var(--sans);counter-increment:rank}
+.standings li span::before{content:counter(rank) ". ";color:var(--muted);font-family:var(--mono)}
+.standings li:first-child{font-weight:600}
+.scene-caption .backend{font-weight:600;color:var(--accent);margin-right:6px}
+@media (max-width:640px){#narration{left:6px;bottom:6px}#narration li{font-size:11px;padding:5px 8px}#card-pop{right:8px;top:8px;padding:12px}#card-pop p{font-size:14px}}
+#narration li::first-letter{text-transform:uppercase}
+body[data-view="2d"] #narration{position:static;max-width:none;margin-top:10px}body[data-view="2d"] #narration li{box-shadow:none}
