@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { RoomSession } from './network.js';
 import { DEFAULT_RULES, RULE_PRESETS } from './rules.js';
-import { PLAYER_COLORS, TOKEN_OPTIONS, sanitizeProfile } from './cosmetics.js';
+import { PLAYER_COLORS, TOKEN_OPTIONS, sanitizeProfile, BLOB_COLORS } from './cosmetics.js';
 import { getIceConfig } from './ice-config.js';
 
 // A deterministic transport double exercises the actual RoomSession and engine.
@@ -221,7 +221,7 @@ test('profiles sanitize to the fixed choices, propagate, and remain bound to the
     hostProfile: { token: 'cat', color: PLAYER_COLORS[3] },
     guestProfile: { token: 'tea', color: PLAYER_COLORS[6] },
   });
-  assert.deepEqual(TOKEN_OPTIONS.map(token => token.id), ['ferry', 'cat', 'tower', 'tulip', 'tea', 'tram']);
+  assert.deepEqual(TOKEN_OPTIONS.map(token => token.id), ['ferry', 'cat', 'tower', 'tulip', 'tea', 'tram', 'simit', 'gull', 'cezve', 'lantern']);
   assert.equal(host.value.players[0].token, 'cat');
   assert.equal(guest.value.players[1].token, 'tea');
   assert.ok(!JSON.stringify(host.value.state).includes(host.value.identity.token));
@@ -245,7 +245,18 @@ test('profiles sanitize to the fixed choices, propagate, and remain bound to the
   assert.equal(host.value.players[1].color, PLAYER_COLORS[3]);
   await assert.rejects(guest.value._request('profile', { profile: [] }), /valid player profile/);
   assert.deepEqual(guest.value.state, host.value.state);
-  assert.deepEqual(Object.keys(sanitizeProfile({ id: 'spoof', cash: 9999 })), ['name', 'token', 'color', 'hair', 'hairColor', 'skin']);
+  assert.deepEqual(Object.keys(sanitizeProfile({ id: 'spoof', cash: 9999 })), ['name', 'token', 'color', 'finish', 'body', 'hat', 'glasses', 'neck']);
+  assert.equal(sanitizeProfile({ finish: 'gold' }).finish, 'gold');
+  assert.equal(sanitizeProfile({ finish: 'chrome' }).finish, 'pewter');
+  const look = sanitizeProfile({ body: BLOB_COLORS[3], hat: 'fez', glasses: 'monocle', neck: 'scarf' });
+  assert.deepEqual([look.body, look.hat, look.glasses, look.neck], [BLOB_COLORS[3], 'fez', 'monocle', 'scarf']);
+  const odd = sanitizeProfile({ body: '#000000', hat: '<b>', glasses: 1, neck: null });
+  assert.deepEqual([odd.body, odd.hat, odd.glasses, odd.neck], [BLOB_COLORS[0], 'none', 'none', 'none']);
+  // The whole look travels through the room roster, not just the piece and colour.
+  await guest.value.updateProfile({ hat: 'crown', glasses: 'sun', finish: 'gold' });
+  await flush();
+  assert.deepEqual([host.value.players[1].hat, host.value.players[1].glasses, host.value.players[1].finish], ['crown', 'sun', 'gold']);
+  assert.equal(host.value.players[1].token, 'tulip');
 });
 
 test('rejoining preserves chosen appearance and current rules, and profiles freeze for the game', async t => {
@@ -291,7 +302,7 @@ test('quick reactions reach every player once, are seat-bound and rate limited w
   await flush();
   assert.deepEqual(guest.reactions, host.reactions);
   assert.equal(guest.reactions.length, 2);
-  guest.value._receiveFromHost({ protocol: 3, type: 'reaction', event: host.reactions[0] });
+  guest.value._receiveFromHost({ protocol: 4, type: 'reaction', event: host.reactions[0] });
   assert.equal(guest.reactions.length, 2);
   await assert.rejects(host.value.react('lucky'), /two seconds/);
   assert.deepEqual(host.value.state, before);
@@ -300,9 +311,30 @@ test('quick reactions reach every player once, are seat-bound and rate limited w
   await assert.rejects(guest.value.react('gg'), /two seconds/);
 });
 
+test('chat lines are cleaned, length-limited, seat-bound and delivered once', async t => {
+  const { host, guest } = await room(t);
+  await host.value.startGame();
+  await flush();
+  const before = structuredClone(host.value.state);
+  await guest.value.chat('  hello\u0000  there  ' + 'x'.repeat(300));
+  await flush();
+  assert.equal(host.reactions.length, 1);
+  assert.deepEqual(guest.reactions, host.reactions);
+  assert.equal(host.reactions[0].reaction, 'chat');
+  assert.equal(host.reactions[0].playerId, guest.value.playerId);
+  assert.ok(host.reactions[0].text.startsWith('hello there xxx'));
+  assert.equal(host.reactions[0].text.length, 200);
+  await assert.rejects(guest.value.chat('again'), /too quickly/);
+  await assert.rejects(guest.value.chat('   '), /Write a message/);
+  await assert.rejects(guest.value._request('reaction', { reaction: 'chat', text: ' ' }), /Write a message/);
+  guest.value._receiveFromHost({ protocol: 4, type: 'reaction', event: { ...host.reactions[0], id: 'a'.repeat(32), text: '' } });
+  assert.equal(guest.reactions.length, 1);
+  assert.deepEqual(host.value.state, before);
+});
+
 test('protocol v3 isolates rooms and reports incompatible wire messages clearly', async t => {
   const { host, guest } = await room(t);
-  assert.match(host.value._peer.id, /^omertepe-estates-v3-/);
+  assert.match(host.value._peer.id, /^omertepe-estates-v4-/);
   guest.value._hostConnection.send({ protocol: 2, type: 'hello' });
   await flush();
   assert.ok(guest.errors.some(message => /different game version.*Refresh/.test(message)));

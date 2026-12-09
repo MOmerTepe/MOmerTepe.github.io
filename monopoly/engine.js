@@ -1,6 +1,6 @@
-import { BOARD, GROUPS, OWNABLE_TYPES, CARDS, CARD_BY_ID, cardText } from './board.js?v=20261209-1';
-import { DEFAULT_RULES, normalizeRules } from './rules.js?v=20261209-1';
-import { PLAYER_COLORS, TOKEN_OPTIONS, sanitizeProfile } from './cosmetics.js?v=20261209-1';
+import { BOARD, GROUPS, OWNABLE_TYPES, CARDS, CARD_BY_ID, cardText } from './board.js?v=20261209-3';
+import { DEFAULT_RULES, normalizeRules } from './rules.js?v=20261209-3';
+import { PLAYER_COLORS, TOKEN_OPTIONS, sanitizeProfile } from './cosmetics.js?v=20261209-3';
 
 export const STATE_VERSION = 2;
 const check = (condition,message) => { if (!condition) throw new Error(message); };
@@ -173,7 +173,7 @@ function move(state,player,steps,rng,options={}) {
   const path = [];
   for (let step=1;step<=Math.abs(steps);step++) path.push(((oldPosition + Math.sign(steps)*step) % 40 + 40) % 40);
   state.lastMove.path.push(...path);
-  emit(state,{type:'move',playerId:player.id,from:oldPosition,path});
+  emit(state,{type:'move',playerId:player.id,from:oldPosition,path,...(options.fly ? {fly:true} : {})});
   player.position = ((total % 40) + 40) % 40;
   if (collectSalary && steps > 0 && total >= 40) {
     const salary = state.settings.salary * (state.settings.doubleSalaryOnGo && player.position === 0 ? 2 : 1);
@@ -198,13 +198,14 @@ function drawCard(state,player,deck,rng) {
   emit(state,{type:'card',playerId:player.id,deck,card:id});
   log(state,`${player.name}: ${text}`);
   const reason = why('card',{card:id});
-  if (effect.kind === 'moveTo') return moveTo(state,player,effect.to,rng);
+  // Card moves fly the piece straight to the destination instead of stepping square by square.
+  if (effect.kind === 'moveTo') return moveTo(state,player,effect.to,rng,{fly:true});
   if (effect.kind === 'nearest') {
     const targets = BOARD.filter(s => s.type === effect.target).map(s => s.index);
     const destination = targets.find(index => index > player.position) ?? targets[0];
-    return moveTo(state,player,destination,rng,effect.target === 'railroad' ? {rentMultiplier:2} : {utilityTen:true});
+    return moveTo(state,player,destination,rng,effect.target === 'railroad' ? {rentMultiplier:2,fly:true} : {utilityTen:true,fly:true});
   }
-  if (effect.kind === 'back') return move(state,player,-effect.steps,rng,{collectSalary:false});
+  if (effect.kind === 'back') return move(state,player,-effect.steps,rng,{collectSalary:false,fly:true});
   if (effect.kind === 'jail') return sendToJail(state,player,'card');
   if (effect.kind === 'pass') { player.jailCards.push(deck); return; }
   if (effect.kind === 'money') {
@@ -468,7 +469,8 @@ export function applyAction(previous,actorId,action,rng=Math.random) {
       state.lastCard = null;
       state.dice = [rollDie(rng),rollDie(rng)];
       const [a,b] = state.dice, steps = a+b, doubles = a===b;
-      emit(state,{type:'roll',playerId:player.id,dice:[a,b],doubles,inJail:player.inJail});
+      // streak counts doubles in this turn, so captions can say "second doubles" and why a third sends you away.
+      emit(state,{type:'roll',playerId:player.id,dice:[a,b],doubles,inJail:player.inJail,streak:doubles && !player.inJail ? state.doubles+1 : 0});
       log(state,`${player.name} rolled ${a} + ${b}.`);
       if (player.inJail) {
         state.extraRoll = false;
