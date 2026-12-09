@@ -16,13 +16,13 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;450;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/assets/site.css?v=20261111-5">
-  <link rel="stylesheet" href="./game.css?v=20261209-1">
-  <link rel="stylesheet" href="./immersive.css?v=20261209-1">
-  <link rel="stylesheet" href="/assets/games.css?v=20261209-1">
+  <link rel="stylesheet" href="./game.css?v=20261209-3">
+  <link rel="stylesheet" href="./immersive.css?v=20261209-3">
+  <link rel="stylesheet" href="/assets/games.css?v=20261209-3">
   <script type="importmap">{"imports":{"three/webgpu":"./vendor/three.webgpu.js","three/tsl":"./vendor/three.tsl.js"}}</script>
-  <script type="module" src="./app.js?v=20261209-1"></script>
+  <script type="module" src="./app.js?v=20261209-3"></script>
 </head>
-<body>
+<body data-view="3d">
 <div class="page">
   <div class="game-container game-shell">
     <header class="game-header">
@@ -44,18 +44,15 @@
           <div class="board-tools" id="board-tools"></div>
           <div class="board-stage" id="board-stage">
             <div id="scene-view" aria-label="Interactive 3D game board"></div>
-            <div class="board" id="board"><div class="board-center" id="board-center"></div></div>
-            <div id="celebration" aria-hidden="true"></div>
             <div id="reaction-layer" aria-live="polite"></div>
             <ol id="narration" aria-live="polite" aria-label="Play by play" hidden></ol>
-            <div id="card-pop" aria-hidden="true" hidden></div>
             <div id="scene-loading" class="scene-loading"><span class="loading-cube" aria-hidden="true"></span><span>Setting the table… printing the board and starting the 3D renderer</span></div>
           </div>
           <div class="scene-caption" id="scene-caption"></div>
           <div id="event-ribbon" aria-live="polite"></div>
           <div class="board-foot"><span data-copy="boardHint">Select a space to inspect its deed.</span><span class="mono">41.0082° N / 28.9784° E</span></div>
         </section>
-        <aside class="sidebar" aria-label="Game controls"><div id="play-panel"></div><div id="room-panel"></div><div id="players-panel"></div><div id="property-panel"></div><div id="portfolio-panel"></div><div id="activity-panel"></div></aside>
+        <aside class="sidebar" aria-label="Game controls"><div id="play-panel"><div class="board-center" id="board-center"></div></div><div id="room-panel"></div><div id="players-panel"></div><div id="chat-panel"></div><div id="property-panel"></div><div id="activity-panel"></div></aside>
       </div>
     </main>
     <footer class="game-footer"><span>© 2026 Mehmet Ömer Tepe</span><span data-copy="footer">A property game, made for friends.</span><a href="https://github.com/MOmerTepe/MOmerTepe.github.io/tree/main/monopoly">source ↗</a></footer>

@@ -108,7 +108,11 @@ test('three consecutive doubles send player to detour and stop extra rolls',() =
   assert.equal(state.phase,'roll');
   state=act(state,'ROLL',{},'p0',dice(3,3)); // Visiting 10
   assert.equal(state.phase,'roll');
+  assert.equal(state.events[0].streak,2);
   state=act(state,'ROLL',{},'p0',dice(1,1));
+  assert.equal(state.events[0].streak,3);
+  assert.ok(state.events.some(e => e.type==='jail' && e.cause==='doubles'));
+  assert.ok(!state.events.some(e => e.type==='move' && !e.jump),'the third doubles does not move the piece by the dice');
   assert.equal(state.players[0].position,10);
   assert.equal(state.players[0].inJail,true);
   assert.equal(state.phase,'end');
@@ -331,6 +335,9 @@ test('opportunity cards can move to START and award salary exactly once',() => {
   assert.equal(state.players[0].position,0);
   assert.equal(state.players[0].cash,1700);
   assert.equal(state.lastCard.type,'chance');
+  const moves=state.events.filter(e => e.type==='move');
+  assert.deepEqual(moves.map(e => Boolean(e.fly)),[false,true],'dice moves step; card moves fly');
+  assert.equal(moves[1].path.at(-1),0);
 });
 
 test('liquidation value excludes mortgaged principal and values improvements at half cost',() => {

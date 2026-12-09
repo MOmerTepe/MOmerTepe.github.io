@@ -1,10 +1,10 @@
-import { BOARD, GROUPS, SPACE_ICONS, spaceLabel, cardText } from './board.js?v=20261209-1';
-import { STATE_VERSION, createGame, applyAction, calculateRent, netWorth } from './engine.js?v=20261209-1';
-import { RoomSession } from './network.js?v=20261209-1';
-import { DEFAULT_RULES, RULE_PRESETS, RULE_CHOICES, normalizeRules } from './rules.js?v=20261209-1';
-import { chooseAction } from './ai.js?v=20261209-1';
-import { TOKEN_OPTIONS, PLAYER_COLORS, HAIR_STYLES, HAIR_COLORS, SKIN_TONES, sanitizeProfile } from './cosmetics.js?v=20261209-1';
-import { pawnIcon, buildingIcons, GameEffects, eventTimeline } from './graphics.js?v=20261209-1';
+import { BOARD, GROUPS, spaceLabel, cardText } from './board.js?v=20261209-3';
+import { STATE_VERSION, createGame, applyAction, calculateRent, netWorth } from './engine.js?v=20261209-3';
+import { RoomSession } from './network.js?v=20261209-3';
+import { DEFAULT_RULES, RULE_PRESETS, RULE_CHOICES, normalizeRules } from './rules.js?v=20261209-3';
+import { chooseAction } from './ai.js?v=20261209-3';
+import { TOKEN_OPTIONS, PLAYER_COLORS, FINISHES, BLOB_COLORS, HATS, GLASSES, NECKWEAR, sanitizeProfile } from './cosmetics.js?v=20261209-3';
+import { pawnIcon, TableSounds, eventTimeline } from './graphics.js?v=20261209-3';
 
 const $ = (id) => document.getElementById(id);
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -14,19 +14,25 @@ const LOCAL_SAVE = 'omt-monopoly-local';
 const forget = key => { try { localStorage.removeItem(key); } catch {} };
 let lang = read('omt-lang', navigator.language.startsWith('tr') ? 'tr' : 'en');
 let theme = read('omt-theme','system');
-let state = null, session = null, local = false, selected = 1, busy = false, screen = 'home', noticeTimer, displayedTradeId = null;
+// latest is the authoritative game; state is what the panels show, which trails latest while a move replays.
+let state = null, latest = null, session = null, local = false, selected = 1, busy = false, screen = 'home', noticeTimer, displayedTradeId = null;
 let draftName = read('omt-player-name',''), draftCode = new URLSearchParams(location.hash.slice(1)).get('room') || '', localCount = 2;
 let localNames = ['', '', '', '', '', ''], localBots = [false, false, false, false, false, false];
-let narrationTimers = [], botTimer = null, cardTimer = null, sceneBackend = '';
+let replayTimers = [], botTimer = null, sceneBackend = '', chatLog = [], cashFlash = {}, lookLocked = false;
 const colors = PLAYER_COLORS;
-let profile=sanitizeProfile({token:read('omt-pawn','ferry'),color:read('omt-pawn-color',colors[0]),hair:read('omt-hair',''),hairColor:read('omt-hair-color',''),skin:read('omt-skin','')});
-let localProfiles=TOKEN_OPTIONS.map((p,i)=>({token:p.id,color:colors[i],hair:HAIR_STYLES[i%HAIR_STYLES.length],hairColor:HAIR_COLORS[i%HAIR_COLORS.length],skin:SKIN_TONES[i%SKIN_TONES.length]}));
-let pendingRules={...DEFAULT_RULES},view=read('omt-board-view','3d'),palette=read('omt-board-palette','stone');
+let profile=sanitizeProfile({token:read('omt-pawn','ferry'),color:read('omt-pawn-color',colors[0]),finish:read('omt-finish',''),body:read('omt-body',''),hat:read('omt-hat','none'),glasses:read('omt-glasses','none'),neck:read('omt-neck','formal')});
+let localProfiles=TOKEN_OPTIONS.map((p,i)=>({token:p.id,color:colors[i%colors.length],finish:FINISHES[i%FINISHES.length],body:BLOB_COLORS[i%BLOB_COLORS.length],hat:HATS[(i*5+1)%HATS.length],glasses:GLASSES[(i*5)%GLASSES.length],neck:NECKWEAR[(i+2)%NECKWEAR.length]}));
+let pendingRules={...DEFAULT_RULES},palette=read('omt-board-palette','stone'),cameraMode=read('omt-camera','orbit')==='seat'?'seat':'orbit';
 let sound=read('omt-game-sound','off')==='on',reduceMotion=read('omt-game-motion','system')==='reduced';
+let ttsChat=read('omt-tts-chat','on')==='on',ttsPlay=read('omt-tts-play','off')==='on';
 let scene=null,scenePromise=null,sceneFailed=false,animationBusy=false,motionTimer=null,profileTarget=null;
 const systemMotion=matchMedia('(prefers-reduced-motion: reduce)'),systemTheme=matchMedia('(prefers-color-scheme: dark)');
 const motionOff=()=>reduceMotion||systemMotion.matches;
-const effects=new GameEffects({sound,reducedMotion:motionOff()});
+const sounds=new TableSounds({sound});
+// Expressions a player can pull from the chat panel: symbol, label, and the face their character makes.
+const EMOTES={wave:['👋','Hello','Merhaba','wave'],gg:['👏','Well played','İyi oyundu','happy'],laugh:['😂','Ha!','Ha!','laugh'],wow:['😮','Wow','Vay','surprised'],lucky:['🍀','Lucky','Şanslı','happy'],think:['🤔','Hmm…','Hmm…','think'],sad:['😢','Oh no','Eyvah','sad'],angry:['😠','Grr','Hıh','angry']};
+// When, within each event's playing time, its caption appears and the panels catch up (0 = start, 1 = end).
+const REVEAL={roll:.95,card:.46,move:1,pay:.65,buy:.85};
 const activeRules=()=>state?.settings || pendingRules;
 const t = (en,tr) => lang === 'tr' ? tr : en;
 const cash = (value) => '₺' + Number(value || 0).toLocaleString('en-US');
@@ -71,35 +77,8 @@ function applyPreferences() {
 function notice(message) { clearTimeout(noticeTimer); $('notice').textContent = message; $('notice').hidden = false; noticeTimer = setTimeout(() => $('notice').hidden = true,6500); }
 function openModal(title,content) { displayedTradeId=null; $('modal-title').textContent=title; $('modal-content').innerHTML=content; if (!$('modal').open) $('modal').showModal(); }
 function propertyState(index) { return state?.properties?.[index] || {owner:null,houses:0,mortgaged:false}; }
-function buildBoard() {
-  const icons = SPACE_ICONS;
-  for (const square of BOARD) {
-    const i=square.index;
-    let row,col;
-    if(i<=10){row=11;col=11-i;} else if(i<=20){row=21-i;col=1;} else if(i<=30){row=1;col=i-19;} else{row=i-29;col=11;}
-    const el=document.createElement('button');
-    el.className='space'+(i%10===0?' corner':''); el.dataset.space=i;if(i%10)el.dataset.side=['bottom','left','top','right'][Math.floor(i/10)];
-    el.style.gridRow=row;el.style.gridColumn=col;el.style.setProperty('--group',square.color || 'var(--line)');
-    el.setAttribute('aria-label',`${i}. ${square.name}${square.price ? ', '+cash(square.price) : ''}`);
-    el.title=`${i}. ${square.name}`;
-    const shortName=spaceLabel(square);
-    el.innerHTML=`${icons[square.type] ? `<span class="space-icon" aria-hidden="true">${icons[square.type]}</span>` : `<span class="mobile-only" aria-hidden="true">${String(i).padStart(2,'0')}</span>`}<span class="space-name">${esc(shortName)}</span><span class="tokens"></span><span class="space-price">${square.price ? cash(square.price) : i===0 ? '+₺200' : ''}</span><span class="building-marks"></span>`;
-    $('board').appendChild(el);
-  }
-}
-function renderBoard() {
-  for (const square of BOARD) {
-    const el=document.querySelector(`[data-space="${square.index}"]`), prop=propertyState(square.index);
-    el.classList.toggle('selected',selected===square.index); el.classList.toggle('owner',Boolean(prop.owner)); el.classList.toggle('mortgaged',prop.mortgaged);
-    el.setAttribute('aria-pressed',String(selected===square.index)); el.style.setProperty('--owner',player(prop.owner)?.color || 'transparent');
-    el.querySelector('.tokens').innerHTML = game() ? state.players.filter(p=>p.position===square.index&&!p.bankrupt).map(p=>token(p,p.id===current()?.id)).join('') : '';
-    el.querySelectorAll('.token').forEach(p=>p.classList.toggle('token-travelling',!!document.querySelector(`.moving-pawn[data-player="${CSS.escape(p.dataset.player)}"]`)));
-    el.querySelector('.building-marks').innerHTML=buildingIcons(prop.houses);
-    if(square.type==='go')el.querySelector('.space-price').textContent='+'+cash(activeRules().salary);
-  }
-}
 function landing() {
-  if (screen==='local') return `<div class="center-content"><div class="brand-mark">${t('PASS & PLAY','AYNI EKRANDA')}</div><h2 class="turn-title">${t('Gather around.','Bir araya gelin.')}</h2><p class="turn-detail">${t('Take turns on this device. Tick “Computer” to seat a computer player.','Bu cihazda sırayla oynayın. Bilgisayar oyuncusu için “Bilgisayar”ı işaretle.')}</p><form id="local-form"><label class="field">${t('Players','Oyuncular')}<select id="local-count">${[2,3,4,5,6].map(n=>`<option ${n===localCount?'selected':''}>${n}</option>`).join('')}</select></label><div class="local-players">${Array.from({length:localCount},(_,i)=>`<div class="local-player"><label class="field">${t('Player','Oyuncu')} ${i+1}<input data-local-name="${i}" maxlength="24" value="${esc(localNames[i])}" placeholder="${localBots[i]?t('Computer','Bilgisayar'):t('Player','Oyuncu')} ${i+1}"></label><label class="bot-toggle"><input type="checkbox" data-local-bot="${i}" ${localBots[i]?'checked':''}> ${t('Computer','Bilgisayar')}</label></div>`).join('')}</div><div class="button-row">${button(t('Back','Geri'),'home') }<button class="button primary" type="submit">${t('Start game →','Oyuna başla →')}</button></div></form></div>`;
+  if (screen==='local') return `<div class="center-content"><div class="brand-mark">${t('PASS & PLAY','AYNI EKRANDA')}</div><h2 class="turn-title">${t('Gather around.','Bir araya gelin.')}</h2><p class="turn-detail">${t('Take turns on this device. Tick “Computer” to seat a computer player.','Bu cihazda sırayla oynayın. Bilgisayar oyuncusu için “Bilgisayar”ı işaretle.')}</p><form id="local-form"><label class="field">${t('Players','Oyuncular')}<select id="local-count">${[2,3,4,5,6].map(n=>`<option ${n===localCount?'selected':''}>${n}</option>`).join('')}</select></label><div class="local-players">${Array.from({length:localCount},(_,i)=>`<div class="local-player"><label class="field">${t('Player','Oyuncu')} ${i+1}<input data-local-name="${i}" maxlength="24" value="${esc(localNames[i])}" placeholder="${localBots[i]?t('Computer','Bilgisayar'):t('Player','Oyuncu')} ${i+1}"></label><label class="bot-toggle"><input type="checkbox" data-local-bot="${i}" ${localBots[i]?'checked':''}> ${t('Computer','Bilgisayar')}</label></div>`).join('')}</div>${auctionToggle()}<div class="button-row">${button(t('Back','Geri'),'home') }<button class="button primary" type="submit">${t('Start game →','Oyuna başla →')}</button></div></form></div>`;
   return `<div class="center-content"><div class="brand-mark">EST. 2026 / 2–6 ${t('PLAYERS','OYUNCU')}</div><h2 class="game-title"><span>Istanbul</span><span>Exchange.</span></h2><p class="intro">${t('A city to share. A fortune to make.','Paylaşılacak bir şehir. Kurulacak bir servet.')}</p><form id="online-form" class="setup-form"><label class="field">${t('Your name','Adın')}<input id="player-name" autocomplete="nickname" maxlength="24" placeholder="${t('What should we call you?','Sana ne diyelim?')}" value="${esc(draftName)}" required></label>${screen==='join' ? `<label class="field">${t('Room code','Oda kodu')}<input id="room-code" maxlength="12" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX" value="${esc(draftCode)}" required></label><div class="button-row">${button(t('Back','Geri'),'home')}<button class="button primary" type="submit" ${busy?'disabled':''}>${busy?t('Connecting…','Bağlanıyor…'):t('Join room →','Odaya katıl →')}</button></div>` : `<button class="button primary wide" type="submit" ${busy?'disabled':''}>${busy?t('Creating room…','Oda açılıyor…'):t('Create a room →','Oda oluştur →')}</button><div class="button-row">${button(t('Join with a code','Kod ile katıl'),'join','wide')}</div>`}</form>${button(t('or play on this device','veya bu cihazda oyna'),'local','text-button local-link')}${read(LOCAL_SAVE,'')?button(t('resume your local game ↗','yerel oyuna devam et ↗'),'resume','text-button local-link'):''}<p class="fine-print">${t('No accounts. Bring your friends.','Hesap gerekmez. Arkadaşlarını çağır.')}</p></div>`;
 }
 function diceHtml() {
@@ -130,9 +109,10 @@ function renderCenter() {
       detail=t(`Choose how to pay: a flat ${cash(tax.flat)}, or 10% of your net worth, which is ${cash(tax.percent)}.`,`Ödeme şeklini seç: sabit ${cash(tax.flat)} veya net değerinin %10’u olan ${cash(tax.percent)}.`);
       controls=button(t(`Pay ${cash(tax.flat)} flat`,`Sabit ${cash(tax.flat)} öde`),'PAY_TAX','primary wide',!mine,'data-choice="flat"')+`<div class="button-row">${button(t(`Pay 10% · ${cash(tax.percent)}`,`%10 öde · ${cash(tax.percent)}`),'PAY_TAX','wide',!mine,'data-choice="percent"')}</div>`;
     } else if(state.phase==='debt'){
+      const debtor=player(state.debt.playerId),short=Math.max(0,state.debt.amount-(debtor?.cash||0));
       title=t(`${name(state.debt.playerId)} owes ${cash(state.debt.amount)}.`,`${name(state.debt.playerId)}: ${cash(state.debt.amount)} borç.`);dice=false;
-      detail=t('Raise cash by selling buildings or mortgaging your deeds. The debt clears automatically when you have enough.','Bina sat veya mülklerini ipotek et. Yeterli paran olduğunda borç otomatik ödenir.');
-      controls=button(t('Declare bankruptcy','İflas et'),'bankrupt-confirm','danger wide',!myAction);
+      detail=t(`${debtor?.name} has ${cash(debtor?.cash)}: raise ${cash(short)} more. Mortgage deeds or sell buildings below, or trade with another player for cash. The debt clears as soon as there is enough.`,`${debtor?.name} elinde ${cash(debtor?.cash)} var: ${cash(short)} daha bulmalı. Aşağıdan tapu ipotek et, bina sat ya da para için takas yap. Yeterli para olunca borç hemen ödenir.`);
+      controls=button(t('Trade for cash ↗','Para için takas ↗'),'trade','primary wide',!myAction||!!state.trade)+`<div class="button-row">${button(t('Declare bankruptcy','İflas et'),'bankrupt-confirm','danger wide',!myAction)}</div>`;
     } else if(state.phase==='finished'){
       title=t(`${name(state.winner)} wins.`,`${name(state.winner)} kazandı.`);dice=false;
       detail=state.standings?t(`The ${state.settings.roundLimit}-round limit is reached. The highest net worth wins.`,`${state.settings.roundLimit} tur sınırına ulaşıldı. Net değeri en yüksek oyuncu kazanır.`):t('Istanbul has a new landlord. Well played.','İstanbul’un yeni bir sahibi var. İyi oyundu.');
@@ -142,9 +122,10 @@ function renderCenter() {
       detail=t('Manage your deeds or propose a trade before passing the dice.','Zarları devretmeden önce mülklerini yönet veya takas öner.');
       controls=button(t('End turn →','Sırayı devret →'),'END_TURN','primary wide',!mine);
     }
+    if(['roll','end'].includes(state.phase))controls+=`<div class="button-row">${button(t('Propose a trade ↗','Takas öner ↗'),'trade','small wide',!mine||!!state.trade)}</div>`;
     if(local&&isBot(activeId())&&state.phase!=='finished'&&!state.trade)detail=t(`${who.name} is a computer player and is deciding…`,`${who.name} bilgisayar oyuncusu; karar veriyor…`);
     if(state.trade){title=t('A deal on the table.','Masada bir teklif var.');detail=t(`${name(state.trade.fromId)} has made an offer to ${name(state.trade.toId)}. Resolve it before continuing.`,`${name(state.trade.fromId)}, ${name(state.trade.toId)} için teklif verdi. Devam etmek için sonuçlandırın.`);controls=button(t('Review trade →','Takası incele →'),'review-trade','primary wide');dice=false;}
-    html=`<div class="center-content"><div class="center-label">${state.phase==='finished'?'ISTANBUL EXCHANGE':'ISTANBUL EXCHANGE / '+esc(local?t('LOCAL TABLE','YEREL OYUN'):session?.roomCode||'')+' · '+t('ROUND','TUR')+' '+state.round+(state.settings.roundLimit?'/'+state.settings.roundLimit:'')}</div><h2 class="turn-title">${esc(title)}</h2>${dice?diceHtml():`<div class="center-rule"></div>`}<p class="turn-detail">${esc(detail)}</p>${state.lastCard&&state.phase!=='finished'?`<p class="card-reveal"><span class="eyebrow">${deckName(state.lastCard.type)} · ${esc(name(state.lastCard.playerId))}</span>${esc(cardText(state.lastCard.id,lang,award()))}</p>`:''}<div class="setup-form">${controls}</div>${state.phase!=='finished'?`<p class="center-balance">${esc(who?.name || p.name)} · ${cash(who?.cash ?? p.cash)}</p>`:''}${local&&!state.players.some(x=>x.bot)?`<p class="fine-print">${t('Pass this device to the player whose turn it is.','Cihazı sırası gelen oyuncuya ver.')}</p>`:''}</div>`;
+    html=`<div class="center-content"><div class="center-label">${state.phase==='finished'?'ISTANBUL EXCHANGE':'ISTANBUL EXCHANGE / '+esc(local?t('LOCAL TABLE','YEREL OYUN'):session?.roomCode||'')+' · '+t('ROUND','TUR')+' '+state.round+(state.settings.roundLimit?'/'+state.settings.roundLimit:'')}</div><h2 class="turn-title">${esc(title)}</h2>${dice?diceHtml():`<div class="center-rule"></div>`}<p class="turn-detail">${esc(detail)}</p>${state.lastCard&&state.phase!=='finished'?`<p class="card-reveal"><span class="eyebrow">${deckName(state.lastCard.type)} · ${esc(name(state.lastCard.playerId))}</span>${esc(cardText(state.lastCard.id,lang,award()))}</p>`:''}<div class="setup-form">${controls}</div>${state.phase!=='finished'?`<p class="center-balance">${esc(who?.name || p.name)} · ${cash(who?.cash ?? p.cash)}</p>`:''}${assetsHtml()}${local&&!state.players.some(x=>x.bot)?`<p class="fine-print">${t('Pass this device to the player whose turn it is.','Cihazı sırası gelen oyuncuya ver.')}</p>`:''}</div>`;
   }
   $('board-center').innerHTML=html;
   $('board-center').classList.toggle('rolling',animationBusy&&state?.lastAction?.type==='ROLL');
@@ -158,6 +139,32 @@ function renderCenter() {
     $('local-form').insertAdjacentHTML('beforeend',button(t('House rules ↗','Ev kuralları ↗'),'house-rules','text-button wide'));
   }
 }
+function auctionToggle(){
+  const r=activeRules(),locked=state?.kind==='lobby'&&!session?.isHost;
+  return `<label class="rule-check compact"><input type="checkbox" data-auction-toggle ${r.auctions?'checked':''} ${locked||game()?'disabled':''}><span><strong>${t('Auctions','Açık artırma')}</strong><small>${r.auctions?t('A declined deed goes up for auction.','Reddedilen tapu artırmaya çıkar.'):t('Off: a declined deed stays with the bank.','Kapalı: reddedilen tapu bankada kalır.')}</small></span></label>`;
+}
+// What the player at this device may do with one of their deeds right now.
+function deedActions(i){
+  const square=BOARD[i],prop=propertyState(i),r=activeRules();
+  if(!game()||prop.owner!==actor()||state.phase==='finished')return null;
+  const can=!state.trade&&!isBot(actor())&&((canTurn()&&['roll','end'].includes(state.phase))||(state.phase==='debt'&&state.debt.playerId===actor()));
+  const group=GROUPS[square.group]?.spaces||[i],complete=group.every(x=>propertyState(x).owner===actor()),groupBuilt=group.some(x=>propertyState(x).houses>0);
+  const buildable=Boolean(square.buildCost)&&complete&&state.phase!=='debt'&&prop.houses<5&&group.every(x=>!propertyState(x).mortgaged)&&(!r.evenBuilding||prop.houses===Math.min(...group.map(x=>propertyState(x).houses)))&&me()?.cash>=square.buildCost&&(prop.houses<4?state.bank.houses>0:state.bank.hotels>0);
+  const sellable=prop.houses>0&&(!r.evenBuilding||prop.houses===Math.max(...group.map(x=>propertyState(x).houses)))&&(prop.houses!==5||state.bank.houses>=4);
+  const value=Math.floor(square.price/2),lift=Math.ceil(value*11/10),mortgageable=!groupBuilt&&(!prop.mortgaged||(state.phase!=='debt'&&me()?.cash>=lift));
+  return {can,complete,groupBuilt,buildable,sellable,value,lift,mortgageable};
+}
+// The deeds of the player at this device, with their money moves, right under the turn controls.
+function assetsHtml(){
+  const p=me();if(!game()||!p||p.bankrupt||state.phase==='finished'||isBot(p.id))return '';
+  const owned=BOARD.filter(s=>propertyState(s.index).owner===p.id),debt=state.phase==='debt'&&state.debt?.playerId===p.id;
+  const rows=owned.map(s=>{
+    const prop=propertyState(s.index),a=deedActions(s.index),i=s.index,note=prop.mortgaged?t('mortgaged','ipotekli'):prop.houses===5?t('hotel','otel'):prop.houses?t(`${prop.houses} house${prop.houses>1?'s':''}`,`${prop.houses} ev`):'';
+    const actions=[s.buildCost&&prop.houses<5?button(t(`Build ${cash(s.buildCost)}`,`İnşa ${cash(s.buildCost)}`),'BUILD','tiny',!a.can||!a.buildable,`data-property="${i}"`):'',prop.houses?button(t(`Sell +${cash(s.buildCost/2)}`,`Sat +${cash(s.buildCost/2)}`),'SELL_BUILDING','tiny',!a.can||!a.sellable,`data-property="${i}"`):'',button(prop.mortgaged?t(`Lift −${cash(a.lift)}`,`Kaldır −${cash(a.lift)}`):t(`Mortgage +${cash(a.value)}`,`İpotek +${cash(a.value)}`),prop.mortgaged?'UNMORTGAGE':'MORTGAGE','tiny'+(debt&&!prop.mortgaged?' primary':''),!a.can||!a.mortgageable,`data-property="${i}"`)].join('');
+    return `<li class="asset${prop.mortgaged?' is-mortgaged':''}" style="--group:${esc(s.color||'var(--muted)')}"><button type="button" class="asset-name" data-inspect="${i}">${esc(s.name)}${note?`<small>${note}</small>`:''}</button><span class="asset-actions">${actions}</span></li>`;
+  }).join('');
+  return `<section class="assets${debt?' urgent':''}" aria-label="${t('Your deeds','Tapuların')}"><div class="assets-head"><h3>${t('Your deeds','Tapuların')} · ${owned.length}</h3><span>${t('mortgage · build · sell','ipotek · inşa · sat')}</span></div>${rows?`<ul>${rows}</ul>`:`<p class="small-muted">${t('No deeds yet. Land on an unowned space to buy it.','Henüz tapu yok. Sahipsiz bir kareye gelince satın alabilirsin.')}</p>`}</section>`;
+}
 function renderRoom() {
   if(!state){
     $('room-panel').innerHTML=panel(t('The game','Oyun'),`<p>${t('Buy districts. Collect rent. Build your corner of the city.','Semtler al. Kira topla. Şehrin bir köşesini kur.')}</p><div class="data-row"><span>${t('At the table','Masada')}</span><strong>2–6 ${t('players','oyuncu')}</strong></div><div class="data-row"><span>${t('Starting cash','Başlangıç')}</span><strong>₺1,500</strong></div><div class="data-row"><span>${t('The objective','Hedef')}</span><strong>${t('Last one standing','Son kalan kazanır')}</strong></div>`);
@@ -167,7 +174,8 @@ function renderRoom() {
   const roster=session?.players||[];
   $('players-panel').innerHTML=panel(t('Players','Oyuncular'),state.players.map(p=>{
     const connected=local||roster.find(r=>r.id===p.id)?.connected!==false;
-    return `<div data-player-row="${esc(p.id)}" class="player-row ${game()&&activeId()===p.id?'active':''} ${p.bankrupt?'out':''}">${token(p)}<div><div class="player-name">${esc(p.name)}${!local&&p.id===session.playerId?' · '+t('you','sen'):''}${p.bot?' · '+t('computer','bilgisayar'):''}</div><div class="player-meta">${p.bankrupt?t('BANKRUPT','İFLAS'):!connected?t('RECONNECTING','YENİDEN BAĞLANIYOR'):game()?(p.inJail?t('ON A DETOUR','SAPAKTA'):esc(spaceLabel(BOARD[p.position])))+' · '+t('worth','değer')+' '+cash(netWorth(state,p.id))+(p.jailCards?.length?' · '+t(`${p.jailCards.length} pass`,`${p.jailCards.length} kart`):''):tokenLabel(p.token)}</div></div><span class="player-cash">${game()?cash(p.cash):'✓'}</span>${!game()&&session?.isHost&&!connected?button(t('Remove','Çıkar'),'kick','small',false,`data-player="${esc(p.id)}"`):''}</div>`;
+    const flash=cashFlash[p.id]&&Date.now()-cashFlash[p.id].at<1400?cashFlash[p.id].kind:'';
+    return `<div data-player-row="${esc(p.id)}" class="player-row ${game()&&activeId()===p.id?'active':''} ${p.bankrupt?'out':''}">${token(p)}<div><div class="player-name">${esc(p.name)}${!local&&p.id===session.playerId?' · '+t('you','sen'):''}${p.bot?' · '+t('computer','bilgisayar'):''}</div><div class="player-meta">${p.bankrupt?t('BANKRUPT','İFLAS'):!connected?t('RECONNECTING','YENİDEN BAĞLANIYOR'):game()?(p.inJail?t('ON A DETOUR','SAPAKTA'):esc(spaceLabel(BOARD[p.position])))+' · '+t('worth','değer')+' '+cash(netWorth(state,p.id))+(p.jailCards?.length?' · '+t(`${p.jailCards.length} pass`,`${p.jailCards.length} kart`):''):tokenLabel(p.token)}</div></div><span class="player-cash ${flash}">${game()?cash(p.cash):'✓'}</span>${!game()&&session?.isHost&&!connected?button(t('Remove','Çıkar'),'kick','small',false,`data-player="${esc(p.id)}"`):''}</div>`;
   }).join(''),`<span class="small-muted">${state.players.filter(p=>!p.bankrupt).length}/6</span>`);
 }
 function renderProperty() {
@@ -185,15 +193,12 @@ function renderProperty() {
     if(square.buildCost)content+=`<div class="data-row"><span>${t('Build cost','İnşaat')}</span><strong>${cash(square.buildCost)}</strong></div>`;
     content+=`<div class="data-row"><span>${prop.mortgaged?t('Lift mortgage','İpoteği kaldır'):t('Mortgage value','İpotek değeri')}</span><strong>${cash(prop.mortgaged?Math.ceil(square.price*55/100):Math.floor(square.price/2))}</strong></div>`;
     if(game()&&prop.owner)content+=`<div class="data-row"><span>${t('Current rent','Güncel kira')}</span><strong>${prop.mortgaged?cash(0):square.type==='utility'?t('By dice roll','Zara göre'):cash(calculateRent(state,selected))}</strong></div>`;
-    if(game()&&prop.owner===actor()&&state.phase!=='finished'){
-      const can=!state.trade&&((canTurn()&&['roll','end'].includes(state.phase))||(state.phase==='debt'&&state.debt.playerId===actor()));
-      const group=GROUPS[square.group]?.spaces || [selected],complete=group.every(i=>propertyState(i).owner===actor()),groupBuilt=group.some(i=>propertyState(i).houses>0);
-      const buildable=complete&&group.every(i=>!propertyState(i).mortgaged)&&(!state.settings.evenBuilding||prop.houses===Math.min(...group.map(i=>propertyState(i).houses)))&&(me()?.cash>=square.buildCost)&&(prop.houses<4?state.bank.houses>0:state.bank.hotels>0);
-      const sellable=(!r.evenBuilding||prop.houses===Math.max(...group.map(i=>propertyState(i).houses)))&&(prop.houses!==5||state.bank.houses>=4);
-      content+=`<div class="button-row">${square.buildCost?button(t('Build +','İnşa et +'),'BUILD','small',!can||!buildable||state.phase==='debt'||prop.houses>=5,`data-property="${selected}"`):''}${prop.houses?button(t('Sell building','Bina sat'),'SELL_BUILDING','small',!can||!sellable,`data-property="${selected}"`):''}</div><div class="button-row">${button(prop.mortgaged?t('Lift mortgage','İpoteği kaldır'):t('Mortgage','İpotek et'),prop.mortgaged?'UNMORTGAGE':'MORTGAGE','small wide',!can||groupBuilt||(prop.mortgaged&&(state.phase==='debt'||me()?.cash<Math.ceil(Math.floor(square.price/2)*11/10))),`data-property="${selected}"`)}</div>`;
-      if(complete&&groupBuilt)content+=button(t('Sell all group buildings','Gruptaki tüm binaları sat'),'sell-group-confirm','small wide',!can,`data-property="${selected}"`);
-      if(square.buildCost&&!complete)content+=`<p class="small-muted">${t('Own the complete color set to build.','İnşa etmek için renk grubunu tamamla.')}</p>`;
-      if(square.buildCost&&complete)content+=`<p class="small-muted">${r.evenBuilding?t('Build and sell evenly across this color set.','Bu renk grubunda binaları eşit şekilde inşa et ve sat.'):t('You can build and sell in any order across this color set.','Bu renk grubunda istediğin sırayla bina inşa edebilir ve satabilirsin.')}</p>`;
+    const a=deedActions(selected);
+    if(a){
+      content+=`<div class="button-row">${square.buildCost?button(t('Build +','İnşa et +'),'BUILD','small',!a.can||!a.buildable,`data-property="${selected}"`):''}${prop.houses?button(t('Sell building','Bina sat'),'SELL_BUILDING','small',!a.can||!a.sellable,`data-property="${selected}"`):''}</div><div class="button-row">${button(prop.mortgaged?t('Lift mortgage','İpoteği kaldır'):t('Mortgage','İpotek et'),prop.mortgaged?'UNMORTGAGE':'MORTGAGE','small wide',!a.can||!a.mortgageable,`data-property="${selected}"`)}</div>`;
+      if(a.complete&&a.groupBuilt)content+=button(t('Sell all group buildings','Gruptaki tüm binaları sat'),'sell-group-confirm','small wide',!a.can,`data-property="${selected}"`);
+      if(square.buildCost&&!a.complete)content+=`<p class="small-muted">${t('Own the complete color set to build.','İnşa etmek için renk grubunu tamamla.')}</p>`;
+      if(square.buildCost&&a.complete)content+=`<p class="small-muted">${r.evenBuilding?t('Build and sell evenly across this color set.','Bu renk grubunda binaları eşit şekilde inşa et ve sat.'):t('You can build and sell in any order across this color set.','Bu renk grubunda istediğin sırayla bina inşa edebilir ve satabilirsin.')}</p>`;
       if(square.buildCost)content+=`<p class="small-muted">${t(`Bank: ${state.bank.houses} houses · ${state.bank.hotels} hotels`,`Banka: ${state.bank.houses} ev · ${state.bank.hotels} otel`)}</p>`;
     }
   } else {
@@ -208,67 +213,109 @@ function renderProperty() {
     };
     content+=`<p>${info[square.type]||t('Land here to resolve a city event.','Bir şehir olayını çözmek için buraya gel.')}</p>`;
   }
-  $('property-panel').innerHTML=panel(t('Deed inspector','Tapu detayı'),content,`<span class="small-muted">${String(selected).padStart(2,'0')} / 39</span>`);
+  // The 3D board is the main way to pick a space; this list keeps every space reachable by keyboard.
+  $('property-panel').innerHTML=panel(t('Deed inspector','Tapu detayı'),content,`<select id="space-select" class="space-select" aria-label="${t('Inspect a space','Bir kareyi incele')}">${BOARD.map(s=>`<option value="${s.index}" ${s.index===selected?'selected':''}>${String(s.index).padStart(2,'0')} · ${esc(s.name)}</option>`).join('')}</select>`);
 }
-function renderPortfolio() {
-  if(!game()){ $('portfolio-panel').innerHTML=''; $('activity-panel').innerHTML=''; return; }
-  const p=me(),owned=BOARD.filter(s=>propertyState(s.index).owner===p?.id);
-  let body=p?`<div class="portfolio-list">${owned.map(s=>`<button class="property-chip" style="--group:${esc(s.color||'var(--muted)')}" data-inspect="${s.index}">${esc(s.name)}${propertyState(s.index).mortgaged?' · M':''}</button>`).join('')||`<p>${t('Your first deed is still out there.','İlk tapun seni bekliyor.')}</p>`}</div>${button(t('Propose a trade ↗','Takas öner ↗'),'trade','small wide',!canTurn()||!['roll','end','debt'].includes(state.phase)||!!state.trade)}`:'';
-  if(state.trade){const trade=state.trade; body+=`<div class="trade-offer"><p>${esc(name(trade.fromId))} → ${esc(name(trade.toId))}</p>${button(t('Review trade','Takası incele'),'review-trade','small wide')}</div>`;}
-  $('portfolio-panel').innerHTML=panel(t('Your portfolio','Mülklerin'),body,`<span class="small-muted">${owned.length} ${t('deeds','tapu')}</span>`);
-  $('activity-panel').innerHTML=panel(t('Table log','Oyun günlüğü'),`<ol class="activity-list">${[...state.log].reverse().slice(0,20).map(e=>`<li>${esc(e.text)}</li>`).join('')}</ol>`);
+function renderActivity() {
+  $('activity-panel').innerHTML=game()?panel(t('Table log','Oyun günlüğü'),`<ol class="activity-list">${[...state.log].reverse().slice(0,20).map(e=>`<li>${esc(e.text)}</li>`).join('')}</ol>`):'';
+}
+// Table talk: typed lines and emotes. The form is built once so a redraw never eats what you are typing.
+function renderChat(){
+  if(!state){$('chat-panel').innerHTML='';return;}
+  const key=lang+ttsChat;
+  if($('chat-panel').dataset.key!==key||!$('chat-form')){
+    $('chat-panel').dataset.key=key;
+    $('chat-panel').innerHTML=panel(t('Table talk','Masa sohbeti'),`<ol class="chat-log" id="chat-log" aria-live="polite"></ol><div class="reaction-buttons emote-buttons" aria-label="${t('Expressions','İfadeler')}">${Object.entries(EMOTES).map(([key,[symbol,en,tr]])=>`<button type="button" data-reaction="${key}" aria-label="${t(en,tr)}" title="${t(en,tr)}">${symbol}</button>`).join('')}</div><form id="chat-form" class="chat-form"><input id="chat-input" maxlength="200" autocomplete="off" enterkeyhint="send" placeholder="${t('Say something to the table…','Masaya bir şey söyle…')}" aria-label="${t('Chat message','Sohbet mesajı')}"><button class="button small" type="submit">${t('Send','Gönder')}</button></form>`,`<button type="button" class="text-button" data-action="toggle-tts" aria-pressed="${ttsChat}" title="${t('Read chat aloud','Sohbeti sesli oku')}">${ttsChat?t('voice on','ses açık'):t('voice off','ses kapalı')}</button>`);
+  }
+  const list=$('chat-log');
+  list.innerHTML=chatLog.slice(-40).map(m=>`<li${m.emote?' class="emote"':''}><b style="color:${esc(player(m.playerId)?.color||'inherit')}">${esc(name(m.playerId))}</b> ${esc(m.text)}</li>`).join('')||`<li class="small-muted">${t('Say hello to the table. Your character says it out loud.','Masaya merhaba de. Karakterin bunu yüksek sesle söyler.')}</li>`;
+  list.scrollTop=list.scrollHeight;
 }
 function tokenLabel(id){const option=TOKEN_OPTIONS.find(x=>x.id===id)||TOKEN_OPTIONS[0];return lang==='tr'?option.labelTr:option.label;}
 function ruleName(){const r=activeRules(),key=Object.keys(RULE_PRESETS).find(k=>Object.keys(DEFAULT_RULES).every(x=>r[x]===RULE_PRESETS[k][x]));return({classic:t('Classic','Klasik'),quick:t('Fast fortunes','Hızlı servet'),generous:t('Generous city','Cömert şehir'),short:t('Short game','Kısa oyun')})[key]||t('Custom','Özel');}
 function renderExtras(){
   $('room-panel').querySelectorAll('.room-extras,.rule-mini').forEach(el=>el.remove());
-  const viewButton=(id,label)=>`<button type="button" class="view-button ${view===id?'active':''}" data-view="${id}" aria-pressed="${view===id}" ${id==='3d'&&sceneFailed?'disabled':''}>${label}</button>`;
-  $('board-tools').innerHTML=`<div class="view-switch" aria-label="${t('Board view','Tahta görünümü')}">${viewButton('3d',t('3D table','3D masa'))}${viewButton('2d',t('2D board','2D tahta'))}</div><div class="board-tool-actions">${button(t('House rules','Ev kuralları'),'house-rules','tool-button')}${button(t('Appearance + sound','Görünüm + ses'),'appearance','tool-button')}</div>`;
-  $('scene-caption').hidden=view!=='3d';$('scene-caption').innerHTML=`<span>${sceneBackend?`<b class="backend">${sceneBackend}</b> `:''}${t('Drag to orbit · scroll to zoom · select a deed','Döndürmek için sürükle · yakınlaştır · tapu seç')}</span><div class="camera-buttons"><button type="button" data-camera="left" aria-label="${t('Rotate left','Sola döndür')}">↶</button><button type="button" data-camera="right" aria-label="${t('Rotate right','Sağa döndür')}">↷</button><button type="button" data-camera="in" aria-label="${t('Zoom in','Yakınlaştır')}">+</button><button type="button" data-camera="out" aria-label="${t('Zoom out','Uzaklaştır')}">−</button><button type="button" data-camera="reset" aria-label="${t('Reset camera','Kamerayı sıfırla')}">⌖</button></div>`;
+  const seat=cameraMode==='seat',full=!!document.fullscreenElement;
+  $('board-tools').innerHTML=`<div class="view-switch" aria-label="${t('Camera','Kamera')}"><button type="button" class="view-button ${seat?'':'active'}" data-camera="orbit" aria-pressed="${!seat}">${t('Table view','Masa görünümü')}</button><button type="button" class="view-button ${seat?'active':''}" data-camera="seat" aria-pressed="${seat}">${t('Seat view (first person)','Koltuk görünümü (birinci şahıs)')}</button></div><div class="board-tool-actions">${button(full?t('Exit fullscreen','Tam ekrandan çık'):t('Fullscreen ⛶','Tam ekran ⛶'),'fullscreen','tool-button')}${button(t('House rules','Ev kuralları'),'house-rules','tool-button')}${button(t('Appearance + sound','Görünüm + ses'),'appearance','tool-button')}</div>`;
+  $('board-stage').classList.toggle('looking',lookLocked);
+  $('scene-caption').hidden=sceneFailed;$('scene-caption').innerHTML=`<span>${sceneBackend?`<b class="backend">${sceneBackend}</b> `:''}${seat?(lookLocked?t('Mouse look on · click to inspect the space under the dot · Esc to stop','Fare bakışı açık · noktanın altındaki kareyi incelemek için tıkla · durdurmak için Esc'):t('Drag to look around · scroll to lean in · select a deed','Etrafa bakmak için sürükle · eğilmek için kaydır · tapu seç')):t('Drag to orbit · scroll to zoom · select a deed','Döndürmek için sürükle · yakınlaştır · tapu seç')}</span><div class="camera-buttons">${seat?`<button type="button" class="look-button" data-camera="look" aria-pressed="${lookLocked}">${t('Mouse look','Fare bakışı')}</button>`:''}<button type="button" data-camera="left" aria-label="${t('Turn left','Sola dön')}">↶</button><button type="button" data-camera="right" aria-label="${t('Turn right','Sağa dön')}">↷</button><button type="button" data-camera="in" aria-label="${t('Zoom in','Yakınlaştır')}">+</button><button type="button" data-camera="out" aria-label="${t('Zoom out','Uzaklaştır')}">−</button><button type="button" data-camera="reset" aria-label="${t('Reset camera','Kamerayı sıfırla')}">⌖</button></div>`;
   const r=activeRules();
   $('event-ribbon').innerHTML=`<div><span class="eyebrow">${game()?t('AT THE TABLE','MASADA'):t('THE HOUSE RULES','EV KURALLARI')}</span><p>${game()?esc(state.lastCard?cardText(state.lastCard.id,lang,award()):state.log.at(-1)?.text):`${esc(ruleName())} · ${cash(r.startingCash)} ${t('to start','başlangıç')} · ${cash(r.salary)} ${t('per lap','her tur')}`}</p></div>${r.freeParkingPot?`<div class="pot-counter">${pawnIcon('tea')}<span>${t('Tea Break pot','Çay Molası kasası')}<strong>${cash(state?.freeParkingPot||0)}</strong></span></div>`:''}`;
   if(state){
-    $('room-panel').insertAdjacentHTML('beforeend',`<div class="room-extras"><button class="text-button" data-action="house-rules">${esc(ruleName())} · ${t('view rules ↗','kuralları gör ↗')}</button>${state.kind==='lobby'?button(`${pawnIcon(profile.token)} ${t('Customize your piece','Taşını özelleştir')}`,'customize','small wide'):''}<div class="reaction-buttons" aria-label="${t('Table reactions','Masa tepkileri')}">${Object.entries({wave:['👋',t('Hello','Merhaba')],gg:['✦',t('Well played','İyi oyundu')],wow:['!',t('Wow','Vay')],lucky:['☘',t('Lucky','Şanslı')]}).map(([key,[symbol,label]])=>`<button type="button" data-reaction="${key}" aria-label="${label}" title="${label}">${symbol}</button>`).join('')}</div></div>`);
+    $('room-panel').insertAdjacentHTML('beforeend',`<div class="room-extras"><button class="text-button" data-action="house-rules">${esc(ruleName())} · ${t('view rules ↗','kuralları gör ↗')}</button>${state.kind==='lobby'?button(`${pawnIcon(profile.token)} ${t('Dress up your blob','Blob’unu giydir')}`,'customize','small wide')+auctionToggle():''}</div>`);
   } else {
     const rows=$('room-panel').querySelectorAll('.data-row strong');if(rows[1])rows[1].textContent=cash(r.startingCash);
-    $('room-panel').insertAdjacentHTML('beforeend',`<div class="rule-mini">${button(`${esc(ruleName())} · ${t('edit rules ↗','kuralları düzenle ↗')}`,'house-rules','small wide')}</div>`);
+    $('room-panel').insertAdjacentHTML('beforeend',`<div class="rule-mini">${button(`${esc(ruleName())} · ${t('edit rules ↗','kuralları düzenle ↗')}`,'house-rules','small wide')}${auctionToggle()}</div>`);
   }
-  document.body.dataset.view=view;document.body.dataset.palette=palette;document.body.classList.toggle('reduce-motion',motionOff());
+  document.body.dataset.palette=palette;document.body.classList.toggle('reduce-motion',motionOff());
 }
 async function ensureScene(){
   if(scene||sceneFailed)return;
   if(!scenePromise)scenePromise=(async()=>{
-    try{await document.fonts?.ready;const {BoardScene}=await import('./scene.js?v=20261209-1');scene=new BoardScene($('scene-view'),{onSelect(index){selected=index;renderBoard();renderProperty();updateScene(false);},onError(){fallbackScene();},onReady(backend){sceneBackend=backend;$('scene-loading').hidden=true;renderExtras();}});updateScene(false);}
+    try{await document.fonts?.ready;const {BoardScene}=await import('./scene.js?v=20261209-3');scene=new BoardScene($('scene-view'),{onSelect(index){selected=index;renderProperty();updateScene(false);},onError(){fallbackScene();},onReady(backend){sceneBackend=backend;$('scene-loading').hidden=true;renderExtras();},onLook(locked){lookLocked=locked;renderExtras();}});scene.setMode(cameraMode);updateScene(false);}
     catch(error){console.warn('3D view unavailable',error);fallbackScene();}
   })();
   return scenePromise;
 }
-function fallbackScene(){sceneFailed=true;view='2d';$('scene-loading').hidden=true;applyView();notice(t('3D is unavailable in this browser. The 2D board is ready to play.','Bu tarayıcıda 3D kullanılamıyor. 2D tahta oynamaya hazır.'));}
-function updateScene(animate=true){if(view==='3d'&&scene)scene.update(state,{selected,viewer:local?null:session?.playerId,theme:theme==='system'?(systemTheme.matches?'dark':'light'):theme,palette,reducedMotion:motionOff(),animate,lang});}
-function applyView(){
-  const is3d=view==='3d';document.body.dataset.view=view;$('board').hidden=is3d;$('scene-view').hidden=!is3d;$('scene-loading').hidden=!is3d||!!scene?.ready||sceneFailed;
-  (is3d?$('play-panel'):$('board')).append($('board-center'));effects.stop();renderExtras();
-  if(is3d){ensureScene();scene?.resize();updateScene(false);}
+function fallbackScene(){
+  sceneFailed=true;$('scene-loading').hidden=true;
+  $('scene-view').innerHTML=`<p class="scene-unavailable">${t('The 3D table needs WebGPU or WebGL 2, and this browser could not start either. You can keep playing from the panel: every roll, card and payment is written out there and in the captions.','3D masa WebGPU veya WebGL 2 gerektiriyor ve bu tarayıcı ikisini de başlatamadı. Panelden oynamaya devam edebilirsin: her zar, kart ve ödeme orada ve altyazılarda yazılı.')}</p>`;
+  renderExtras();
 }
+const localPlayers=()=>Array.from({length:localCount},(_,i)=>({...localProfiles[i],id:`local-${i}`,name:localNames[i].trim()||(localBots[i]?t(`Computer ${i+1}`,`Bilgisayar ${i+1}`):t(`Player ${i+1}`,`Oyuncu ${i+1}`)),bot:localBots[i]}));
+// Before a game the table seats whoever is about to play, so everyone's blob can be seen while they dress it up.
+const previewState=()=>({kind:'lobby',players:screen==='local'?localPlayers():[{...profile,id:'you',name:draftName.trim()||t('You','Sen')}]});
+function updateScene(animate=true){if(scene)scene.update(latest??previewState(),{selected,viewer:local?null:session?.playerId,theme:theme==='system'?(systemTheme.matches?'dark':'light'):theme,palette,reducedMotion:motionOff(),animate,lang});}
 function installState(nextState){
-  const previous=state;state=nextState;
-  if(local){if(state.phase==='finished')forget(LOCAL_SAVE);else save(LOCAL_SAVE,JSON.stringify(state));}
-  if($('modal').open&&$('rules-form')&&state?.kind==='lobby'&&!session?.isHost)showHouseRules();
-  if(game()&&state.lastAction&&state.revision!==previous?.revision){
-    if(['ROLL','BUY','AUCTION'].includes(state.lastAction.type))selected=state.pending?.property??state.auction?.property??state.players.find(p=>p.id===state.lastAction.playerId)?.position??selected;
-    // The scene, the 2D board and the captions all follow one timeline built from the engine's events.
-    const {steps,total}=eventTimeline(state.events,view,motionOff());
-    clearTimeout(motionTimer);narrate(steps);animationBusy=total>0;
-    if(total)motionTimer=setTimeout(()=>{animationBusy=false;renderCenter();renderProperty();renderPortfolio();scheduleBot();},total+50);
+  const previous=latest;latest=nextState;state=latest;
+  replayTimers.forEach(clearTimeout);replayTimers=[];clearTimeout(motionTimer);animationBusy=false;
+  if(local){if(latest.phase==='finished')forget(LOCAL_SAVE);else save(LOCAL_SAVE,JSON.stringify(latest));}
+  if($('modal').open&&$('rules-form')&&latest?.kind==='lobby'&&!session?.isHost)showHouseRules();
+  if(previous&&previous.kind!=='lobby'&&latest.kind!=='lobby'&&latest.lastAction&&latest.revision!==previous.revision){
+    if(['ROLL','BUY','AUCTION'].includes(latest.lastAction.type))selected=latest.pending?.property??latest.auction?.property??latest.players.find(p=>p.id===latest.lastAction.playerId)?.position??selected;
+    // The 3D table and the captions follow one timeline built from the engine's events. Until an event plays,
+    // the panels keep showing the table as it was, so a card's outcome or a payment is never revealed early.
+    const {steps,total}=eventTimeline(latest.events,motionOff());
+    if(total){
+      state=structuredClone(previous);animationBusy=true;
+      for(const step of steps)replayTimers.push(setTimeout(()=>{stage(step.event);caption(step.event);renderCenter();renderRoom();renderProperty();renderExtras();},step.at+step.duration*(REVEAL[step.event.type]??0)));
+      motionTimer=setTimeout(()=>{state=latest;animationBusy=false;render();scheduleBot();},total+50);
+    } else steps.forEach(step=>caption(step.event));
+    sounds.play(latest.phase==='finished'?'finished':latest.lastAction.type);
   }
-  render();effects.transition(previous,state,{view,tokenMarkup:token});scheduleBot();
+  render();scheduleBot();
+}
+// Apply one played event to the copy of the table the panels show.
+function stage(e){
+  if(state===latest)return;
+  const p=id=>state.players.find(x=>x.id===id),prop=i=>state.properties[i];
+  switch(e.type){
+    case 'roll':state.dice=e.dice;break;
+    case 'pay':
+      if(p(e.from)){p(e.from).cash-=e.amount;cashFlash[e.from]={kind:'loss',at:Date.now()};}else if(e.from==='pot')state.freeParkingPot-=e.amount;
+      if(p(e.to)){p(e.to).cash+=e.amount;cashFlash[e.to]={kind:'gain',at:Date.now()};}else if(e.to==='pot')state.freeParkingPot+=e.amount;
+      break;
+    case 'move':p(e.playerId).position=e.path.at(-1);break;
+    case 'jail':Object.assign(p(e.playerId),{inJail:true,position:10});break;
+    case 'release':p(e.playerId).inJail=false;break;
+    case 'card':state.lastCard={type:e.deck,id:e.card,playerId:e.playerId};break;
+    case 'buy':prop(e.property).owner=e.playerId;break;
+    case 'build':case 'sell':prop(e.property).houses=e.houses;break;
+    case 'mortgage':case 'unmortgage':prop(e.property).mortgaged=e.type==='mortgage';break;
+    case 'trade':e.giveProperties.forEach(i=>{prop(i).owner=e.toId;});e.receiveProperties.forEach(i=>{prop(i).owner=e.fromId;});break;
+    case 'bankrupt':p(e.playerId).bankrupt=true;break;
+    case 'turn':state.turn=Math.max(0,state.players.findIndex(x=>x.id===e.playerId));if(e.round)state.round=e.round;break;
+  }
 }
 function describe(e){
   const n=id=>`<b>${esc(name(id))}</b>`,sp=i=>esc(BOARD[i]?.name||''),side=id=>id==='pot'?t('Tea Break pot','Çay Molası kasası'):id?n(id):t('the bank','banka');
   const r=e.reason||{},why=({rent:t(`rent at ${sp(r.space)}`,`${sp(r.space)} kirası`),tax:sp(r.space),salary:t('START salary','Başlangıç geliri'),card:t('card','kart'),bail:t('Detour fee','Sapak ücreti'),buy:sp(r.space),auction:t(`auction · ${sp(r.space)}`,`artırma · ${sp(r.space)}`),build:t(`building · ${sp(r.space)}`,`inşaat · ${sp(r.space)}`),unmortgage:t(`mortgage lifted · ${sp(r.space)}`,`ipotek kaldırma · ${sp(r.space)}`),mortgage:t(`mortgage · ${sp(r.space)}`,`ipotek · ${sp(r.space)}`),interest:t(`10% interest · ${sp(r.space)}`,`%10 faiz · ${sp(r.space)}`),pot:t('Tea Break pot','Çay Molası kasası'),trade:t('trade','takas'),sell:t(`sale · ${sp(r.space)}`,`satış · ${sp(r.space)}`),bankrupt:t('bankruptcy','iflas')})[r.kind]||'';
   switch(e.type){
-    case 'roll':return t(`${n(e.playerId)} rolls ${e.dice[0]} + ${e.dice[1]} = ${e.dice[0]+e.dice[1]}${e.doubles?' · doubles!':''}`,`${n(e.playerId)} ${e.dice[0]} + ${e.dice[1]} = ${e.dice[0]+e.dice[1]} attı${e.doubles?' · çift!':''}`);
-    case 'move':return e.jump?t(`${n(e.playerId)} goes straight to the Detour, without passing START`,`${n(e.playerId)} Başlangıç’tan geçmeden doğrudan Sapak’a gider`):null;
+    case 'roll':{
+      const extra=!e.doubles?'':e.inJail?t(' · doubles: out of the Detour!',' · çift: Sapak’tan çıkış!'):e.streak>=3?t(' · third doubles in a row: straight to the Detour',' · üst üste üçüncü çift: doğrudan Sapak’a'):e.streak===2?t(' · doubles again! Roll once more, but a third sends you to the Detour',' · yine çift! Bir kez daha at; üçüncüsü Sapak’a gönderir'):t(' · doubles! Roll again after this move',' · çift! Bu hamleden sonra tekrar at');
+      return t(`${n(e.playerId)} rolls ${e.dice[0]} + ${e.dice[1]} = ${e.dice[0]+e.dice[1]}`,`${n(e.playerId)} ${e.dice[0]} + ${e.dice[1]} = ${e.dice[0]+e.dice[1]} attı`)+extra;
+    }
+    case 'move':return e.jump?t(`${n(e.playerId)} goes straight to the Detour, without passing START`,`${n(e.playerId)} Başlangıç’tan geçmeden doğrudan Sapak’a gider`):e.fly?(e.path[0]===(e.from+39)%40?t(`${n(e.playerId)} goes back to ${sp(e.path.at(-1))}`,`${n(e.playerId)} ${sp(e.path.at(-1))} karesine geri gider`):t(`${n(e.playerId)} travels to ${sp(e.path.at(-1))}`,`${n(e.playerId)} ${sp(e.path.at(-1))} karesine gider`)):null;
     case 'land':return t(`${n(e.playerId)} lands on ${sp(e.space)}`,`${n(e.playerId)} → ${sp(e.space)}`);
     case 'pay':return e.amount?`${side(e.from)} → ${side(e.to)}: <b>${cash(e.amount)}</b>${why?' · '+why:''}`:null;
     case 'debt':return t(`${n(e.playerId)} owes ${cash(e.amount)} and must raise cash`,`${n(e.playerId)} ${cash(e.amount)} borçlu; para bulmalı`);
@@ -299,42 +346,47 @@ function describe(e){
     default:return null;
   }
 }
-// Captions appear when their event plays, so the words match the table.
-function narrate(steps){
-  narrationTimers.forEach(clearTimeout);narrationTimers=[];
-  const list=$('narration');
-  for(const step of steps){
-    const html=describe(step.event);if(!html)continue;
-    narrationTimers.push(setTimeout(()=>{
-      const li=document.createElement('li');li.className=`narration-${step.event.type}`;li.innerHTML=html;list.append(li);list.hidden=false;
-      while(list.children.length>5)list.firstElementChild.remove();
-      if(step.event.type==='card')showCardPop(step.event);
-    },step.at));
-  }
+// A caption appears when its event plays, so the words match the table; key moments can be read aloud.
+const SPOKEN=new Set(['roll','card','buy','jail','debt','bankrupt','win','build','auction']);
+function caption(e){
+  const html=describe(e);if(!html)return;
+  const list=$('narration'),li=document.createElement('li');li.className=`narration-${e.type}`;li.innerHTML=html;list.append(li);list.hidden=false;
+  while(list.children.length>5)list.firstElementChild.remove();
+  if(ttsPlay&&(SPOKEN.has(e.type)||(e.type==='pay'&&e.reason?.kind==='rent')))speak(li.textContent,{seed:7,rate:1.12});
 }
-function showCardPop(e){
-  if(view==='3d'&&scene?.ready)return; // the 3D table raises the real card to the camera instead
-  const pop=$('card-pop');pop.dataset.deck=e.deck;
-  pop.innerHTML=`<span class="eyebrow">${deckName(e.deck)} · ${esc(name(e.playerId))}</span><p>${esc(cardText(e.card,lang,award()))}</p>`;
-  pop.hidden=false;clearTimeout(cardTimer);cardTimer=setTimeout(()=>pop.hidden=true,3400);
+// Text to speech. Natural and neural voices sound far better than the old system ones, so they are preferred;
+// each player gets their own voice and pitch.
+const speech='speechSynthesis' in window?window.speechSynthesis:null;
+function voiceFor(language,seed){
+  const pool=(speech?.getVoices()||[]).filter(v=>v.lang?.toLowerCase().startsWith(language));
+  if(!pool.length)return null;
+  const score=v=>(/natural|neural|online|premium|enhanced|wavenet|google/i.test(v.name)?2:0)+(v.localService===false?.5:0);
+  const best=Math.max(...pool.map(score)),top=pool.filter(v=>score(v)===best);
+  return top[seed%top.length];
+}
+function speak(text,{seed=0,rate=1.03}={}){
+  if(!speech||!text)return;
+  const language=/[çğıöşüİ]/i.test(text)?'tr':lang,utterance=new SpeechSynthesisUtterance(text);
+  utterance.lang=language==='tr'?'tr-TR':'en-US';utterance.voice=voiceFor(language,seed);utterance.pitch=[1,.86,1.14,.95,1.08,.9,1.04,1][seed%8];utterance.rate=rate;
+  speech.speak(utterance);
 }
 // Computer seats act only after the table has finished showing the last move.
 function scheduleBot(){
   clearTimeout(botTimer);
-  if(!local||!game()||animationBusy||state.phase==='finished')return;
-  const next=chooseAction(state);if(!next||!player(next.actor)?.bot)return;
+  if(!local||!latest||latest.kind==='lobby'||animationBusy||latest.phase==='finished')return;
+  const next=chooseAction(latest);if(!next||!latest.players.find(p=>p.id===next.actor)?.bot)return;
   botTimer=setTimeout(()=>{
-    if(!local||!game()||animationBusy||busy)return;
-    const move=chooseAction(state);if(!move||!player(move.actor)?.bot)return;
-    try{installState(applyAction(state,move.actor,move.action,secureRandom));}catch(error){console.warn('Computer move failed',move,error);notice(error.message);}
+    if(!local||!latest||animationBusy||busy)return;
+    const move=chooseAction(latest);if(!move||!latest.players.find(p=>p.id===move.actor)?.bot)return;
+    try{installState(applyAction(latest,move.actor,move.action,secureRandom));}catch(error){console.warn('Computer move failed',move,error);notice(error.message);}
   },motionOff()?300:750);
 }
-function render() { if(displayedTradeId && state?.trade?.id!==displayedTradeId){$('modal').close();displayedTradeId=null;}applyPreferences();renderBoard();renderCenter();renderRoom();renderProperty();renderPortfolio();renderExtras();updateScene();if(local)$('connection').textContent=t('● Local table · pass & play','● Yerel oyun · aynı cihaz');else if(!state&&!busy)$('connection').textContent=t('2–6 players · online or local','2–6 oyuncu · çevrimiçi veya yerel'); }
+function render() { if(displayedTradeId && state?.trade?.id!==displayedTradeId){$('modal').close();displayedTradeId=null;}applyPreferences();renderCenter();renderRoom();renderProperty();renderChat();renderActivity();renderExtras();updateScene();if(local)$('connection').textContent=t('● Local table · pass & play','● Yerel oyun · aynı cihaz');else if(!state&&!busy)$('connection').textContent=t('2–6 players · online or local','2–6 oyuncu · çevrimiçi veya yerel'); }
 async function act(action, actorOverride) {
   if(busy||animationBusy)return false;
   busy=true;
   try {
-    if(local) installState(applyAction(state,actorOverride||actor(),action,secureRandom));
+    if(local) installState(applyAction(latest,actorOverride||actor(),action,secureRandom));
     else await session.dispatch(action);
     return true;
   } catch(error) {notice(error.message);return false;}
@@ -366,10 +418,11 @@ async function copyInvite(){
   try{await navigator.clipboard.writeText(url);notice(t('Invite link copied. Send it to your friends.','Davet bağlantısı kopyalandı. Arkadaşlarına gönder.'));}
   catch{openModal(t('Invite friends','Arkadaşlarını davet et'),`<label class="field">${t('Copy this link','Bu bağlantıyı kopyala')}<input readonly value="${esc(url)}"></label>`);}
 }
-function leave(){if(local)forget(LOCAL_SAVE);session?.leave();session=null;state=null;local=false;busy=false;animationBusy=false;clearTimeout(motionTimer);clearTimeout(botTimer);narrationTimers.forEach(clearTimeout);$('narration').innerHTML='';$('narration').hidden=true;$('card-pop').hidden=true;effects.stop();screen='home';history.replaceState(null,'',location.pathname);$('modal').close();render();}
+function leave(){if(local)forget(LOCAL_SAVE);session?.leave();session=null;state=null;latest=null;local=false;busy=false;animationBusy=false;chatLog=[];speech?.cancel();scene?.lockLook(false);clearTimeout(motionTimer);clearTimeout(botTimer);replayTimers.forEach(clearTimeout);replayTimers=[];$('narration').innerHTML='';$('narration').hidden=true;screen='home';history.replaceState(null,'',location.pathname);$('modal').close();render();}
+// Any mix in either direction: deeds for deeds, deeds for cash, cash for cash, or just asking for (or sending) money.
 function showTrade(){
-  const p=me(),others=state.players.filter(x=>!x.bankrupt&&x.id!==p.id);
-  openModal(t('Propose a trade','Takas öner'),`<form id="trade-form"><label class="field">${t('Trade with','Takas yapılacak oyuncu')}<select id="trade-target">${others.map(o=>`<option value="${esc(o.id)}">${esc(o.name)}</option>`).join('')}</select></label><div class="trade-columns"><div><h3>${t('You give','Vereceğin')}</h3><label class="field">${t('Cash','Para')}<input id="give-cash" type="number" min="0" max="${p.cash}" value="0" required></label><div id="give-deeds">${tradeChecks(p.id,'give')}</div></div><div><h3>${t('You receive','Alacağın')}</h3><label class="field">${t('Cash','Para')}<input id="receive-cash" type="number" min="0" value="0" required></label><div id="receive-deeds">${tradeChecks(others[0].id,'receive')}</div></div></div><p class="small-muted">${t('The other player must approve your offer. Sell all buildings in a color set before trading its deeds.','Diğer oyuncu teklifini onaylamalı. Bir gruptaki tapuyu takas etmeden önce grubun tüm binalarını sat.')}</p><button class="button primary wide">${t('Send offer →','Teklifi gönder →')}</button></form>`);
+  const p=me(),others=state.players.filter(x=>!x.bankrupt&&x.id!==p.id),debt=state.phase==='debt'&&state.debt?.playerId===p.id,short=debt?Math.max(0,state.debt.amount-p.cash):0;
+  openModal(t('Propose a trade','Takas öner'),`<form id="trade-form"><label class="field">${t('Trade with','Takas yapılacak oyuncu')}<select id="trade-target">${others.map(o=>`<option value="${esc(o.id)}">${esc(o.name)}</option>`).join('')}</select></label><p class="small-muted">${t('Anything goes, both ways: deeds for deeds, deeds for cash, or cash on its own. Leave a side empty to ask for something, or to give it.','Her şey olur, iki yönde de: tapuya tapu, tapuya para ya da yalnızca para. Bir şey istemek ya da vermek için bir tarafı boş bırak.')}</p>${debt?`<p class="trade-debt">${t(`You owe ${cash(state.debt.amount)} and hold ${cash(p.cash)}. Ask for at least ${cash(short)} to clear the debt.`,`${cash(state.debt.amount)} borcun ve ${cash(p.cash)} paran var. Borcu kapatmak için en az ${cash(short)} iste.`)}</p>`:''}<div class="trade-columns"><div><h3>${t('You send','Gönderdiğin')}</h3><label class="field">${t('Cash','Para')} <small>${t('you have','sende')} ${cash(p.cash)}</small><input id="give-cash" type="number" min="0" max="${p.cash}" value="0" required></label><div id="give-deeds">${tradeChecks(p.id,'give')}</div></div><div><h3>${t('You ask for','İstediğin')}</h3><label class="field">${t('Cash','Para')} <small id="their-cash">${t('they have','onda')} ${cash(others[0].cash)}</small><input id="receive-cash" type="number" min="0" max="${others[0].cash}" value="${Math.min(short,others[0].cash)}" required></label><div id="receive-deeds">${tradeChecks(others[0].id,'receive')}</div></div></div><p class="small-muted">${t('The other player must approve your offer. Sell all buildings in a color set before trading its deeds.','Diğer oyuncu teklifini onaylamalı. Bir gruptaki tapuyu takas etmeden önce grubun tüm binalarını sat.')}</p><button class="button primary wide">${t('Send offer →','Teklifi gönder →')}</button></form>`);
 }
 function tradeChecks(id,kind){const passes=player(id)?.jailCards.length||0;return (passes?`<label class="field">${t('Detour passes','Sapak kartları')} (${passes})<input id="${kind}-cards" type="number" min="0" max="${passes}" value="0"></label>`:'')+BOARD.filter(s=>propertyState(s.index).owner===id).map(s=>`<label class="trade-check"><input type="checkbox" name="${kind}" value="${s.index}"> ${esc(s.name)}${propertyState(s.index).mortgaged?' (M)':''}</label>`).join('')||`<p class="small-muted">${t('No deeds yet.','Henüz tapu yok.')}</p>`;}
 function reviewTrade(){
@@ -404,31 +457,54 @@ function showHouseRules(){
   openModal(t('House rules','Ev kuralları'),`<p class="modal-intro">${editable?t('Set the rules before the first roll. Everyone in the room plays by the same rules.','İlk zardan önce kuralları belirle. Odadaki herkes aynı kurallarla oynar.'):t('These rules are locked for this game.','Bu oyun için kurallar sabittir.')}</p><form id="rules-form"><div class="preset-grid">${Object.entries({classic:[t('Classic','Klasik'),t('The familiar balance.','Alışıldık denge.')],quick:[t('Fast fortunes','Hızlı servet'),t('Less cash, higher rent.','Az para, yüksek kira.')],generous:[t('Generous city','Cömert şehir'),t('Bigger starts and bonuses.','Bol para ve ödüller.')],short:[t('Short game','Kısa oyun'),t('Two deeds each, 20 rounds.','Kişi başı iki tapu, 20 tur.')]}).map(([key,[label,description]])=>`<button type="button" data-preset="${key}" class="preset-card" ${editable?'':'disabled'}><strong>${label}</strong><small>${description}</small></button>`).join('')}</div><div class="rules-fields">${select('startingCash',t('Starting cash','Başlangıç parası'),RULE_CHOICES.startingCash)}${select('salary',t('Salary when passing START','Başlangıç’tan geçiş geliri'),RULE_CHOICES.salary)}${select('bail',t('Detour fee','Sapak ücreti'),RULE_CHOICES.bail)}${select('rentMultiplier',t('Rent multiplier','Kira çarpanı'),RULE_CHOICES.rentMultiplier,v=>v+'×')}${select('incomeTax',t('City Tax','Şehir Vergisi'),RULE_CHOICES.incomeTax,v=>v==='flat'?t('Flat ₺200','Sabit ₺200'):t('Choose ₺200 or 10% of net worth','₺200 veya net değerin %10’u'))}${select('dealProperties',t('Short game: deeds dealt at start','Kısa oyun: başta dağıtılan tapu'),RULE_CHOICES.dealProperties,v=>v?t(`${v} each, paid from starting cash`,`Kişi başı ${v}, bedeli başlangıç parasından`):t('None','Yok'))}${select('roundLimit',t('Round limit','Tur sınırı'),RULE_CHOICES.roundLimit,v=>v?t(`${v} rounds, then richest wins`,`${v} tur, sonra en zengin kazanır`):t('None: last one standing','Yok: son kalan kazanır'))}</div>${check('auctions',t('Auction declined properties','Reddedilen mülkü artırmaya çıkar'),t('Switch off to leave them with the bank.','Kapalıysa mülk bankada kalır.'))}${check('freeParkingPot',t('Tea Break tax pot','Çay Molası vergi kasası'),t('Paid city taxes go into a pot. Landing on Tea Break collects it.','Ödenen şehir vergileri kasaya gider. Çay Molası’na gelen kasayı alır.'))}${check('doubleSalaryOnGo',t('Double salary on START','Başlangıç’ta çift gelir'),t('Landing exactly on START doubles that salary payment.','Tam Başlangıç’a gelince o geçişteki gelir ikiye katlanır.'))}${check('jailRent',t('Collect rent while on a Detour','Sapak’tayken kira al'),t('Switch off and owners on a Detour collect nothing.','Kapalıysa Sapak’taki mülk sahipleri kira alamaz.'))}${check('evenBuilding',t('Build evenly across a color set','Renk grubunda eşit inşa et'),t('Switch off to develop one district ahead of its neighbors.','Kapalıysa bir semtte diğerlerinden önce gelişebilirsin.'))}<p class="small-muted">${t('The bank always has 32 houses and 12 hotels. All money is fictional.','Bankada her zaman 32 ev ve 12 otel bulunur. Para hayalidir.')}</p>${editable?`<button type="submit" class="button primary wide">${t('Save house rules','Ev kurallarını kaydet')}</button>`:''}</form>`);
 }
 function fillRulesForm(value){for(const [key,v]of Object.entries(value)){const el=$('rules-form').elements.namedItem(key);if(el.type==='checkbox')el.checked=v;else el.value=String(v);}}
+// Names for every accessory option, in both languages.
+const LOOKS={none:['None','Yok'],fez:['Fez','Fes'],top:['Top hat','Silindir şapka'],bowler:['Bowler','Melon şapka'],beanie:['Beanie','Bere'],cap:['Cap','Kep'],beret:['Beret','Fransız beresi'],party:['Party hat','Parti şapkası'],crown:['Crown','Taç'],round:['Round glasses','Yuvarlak gözlük'],square:['Square glasses','Kare gözlük'],sun:['Sunglasses','Güneş gözlüğü'],monocle:['Monocle','Monokl'],thick:['Thick frames','Kalın çerçeve'],bowtie:['Bow tie','Papyon'],formal:['Collar and bow tie','Yaka ve papyon'],tie:['Necktie','Kravat'],scarf:['Scarf','Atkı']};
+const lookName=v=>t(...LOOKS[v]);
 function showCustomization(index=null){
   profileTarget=index;
   const p=index!==null?localProfiles[index]:(state?.kind==='lobby'?session.players.find(x=>x.id===session.playerId):profile)||profile;
-  openModal(t('Make your move','Taşını seç'),`<p class="modal-intro">${t('Choose a piece, a color and a look. This is how your friends will see you at the table.','Bir taş, renk ve görünüm seç. Arkadaşların masada seni böyle görecek.')}</p><form id="profile-form"><div class="pawn-picker">${TOKEN_OPTIONS.map(o=>`<label class="pawn-option"><input type="radio" name="pawn" value="${o.id}" ${p.token===o.id?'checked':''}><span>${pawnIcon(o.id)}<strong>${lang==='tr'?o.labelTr:o.label}</strong></span></label>`).join('')}</div><fieldset class="color-picker"><legend>${t('Your color','Rengin')}</legend>${colors.map((c,i)=>`<label class="color-option" style="--choice:${c}"><input type="radio" name="color" value="${c}" ${p.color===c?'checked':''} aria-label="${t('Color','Renk')} ${i+1}"><span></span></label>`).join('')}</fieldset><label class="field">${t('Hairstyle','Saç modeli')}<select name="hair">${HAIR_STYLES.map(h=>`<option value="${h}" ${p.hair===h?'selected':''}>${({short:t('Short','Kısa'),long:t('Long','Uzun'),bun:t('Bun','Topuz'),curly:t('Curly','Kıvırcık'),bald:t('Bald','Kel')})[h]}</option>`).join('')}</select></label>${[['hairColor',t('Hair color','Saç rengi'),HAIR_COLORS],['skin',t('Skin tone','Ten rengi'),SKIN_TONES]].map(([key,label,list])=>`<fieldset class="color-picker look-picker"><legend>${label}</legend>${list.map((c,i)=>`<label class="color-option" style="--choice:${c}"><input type="radio" name="${key}" value="${c}" ${p[key]===c?'checked':''} aria-label="${label} ${i+1}"><span></span></label>`).join('')}</fieldset>`).join('')}<div class="customization-preview" style="color:${p.color}">${pawnIcon(p.token)}<span>${t('Your next fortune starts here.','Bir sonraki servetin burada başlar.')}</span></div><button class="button primary wide" type="submit">${t('Use this piece','Bu taşı kullan')}</button></form>`);
+  openModal(t('Your piece and blob','Taşın ve blob’un'),`<p class="modal-intro">${t('Choose a piece and dress up your blob. Your color paints your hat, bow tie or scarf. This is how your friends will see you at the table.','Bir taş seç ve blob’unu giydir. Rengin şapkanı, papyonunu ya da atkını boyar. Arkadaşların masada seni böyle görecek.')}</p><form id="profile-form"><div class="pawn-picker">${TOKEN_OPTIONS.map(o=>`<label class="pawn-option"><input type="radio" name="pawn" value="${o.id}" ${p.token===o.id?'checked':''}><span>${pawnIcon(o.id)}<strong>${lang==='tr'?o.labelTr:o.label}</strong></span></label>`).join('')}</div><fieldset class="color-picker"><legend>${t('Your color','Rengin')}</legend>${colors.map((c,i)=>`<label class="color-option" style="--choice:${c}"><input type="radio" name="color" value="${c}" ${p.color===c?'checked':''} aria-label="${t('Color','Renk')} ${i+1}"><span></span></label>`).join('')}</fieldset><fieldset class="finish-picker"><legend>${t('Finish','Kaplama')}</legend>${FINISHES.map(f=>`<label class="finish-option"><input type="radio" name="finish" value="${f}" ${p.finish===f?'checked':''}><span class="finish-${f}">${({pewter:t('Pewter','Kalay'),gold:t('Gold','Altın'),bronze:t('Bronze','Bronz'),enamel:t('Painted','Boyalı')})[f]}</span></label>`).join('')}</fieldset><fieldset class="color-picker look-picker"><legend>${t('Blob color','Blob rengi')}</legend>${BLOB_COLORS.map((c,i)=>`<label class="color-option" style="--choice:${c}"><input type="radio" name="body" value="${c}" ${p.body===c?'checked':''} aria-label="${t('Blob color','Blob rengi')} ${i+1}"><span></span></label>`).join('')}</fieldset>${[['hat',t('Hat','Şapka'),HATS],['glasses',t('Glasses','Gözlük'),GLASSES],['neck',t('Around the neck','Boyunda'),NECKWEAR]].map(([key,label,list])=>`<label class="field">${label}<select name="${key}">${list.map(v=>`<option value="${v}" ${p[key]===v?'selected':''}>${lookName(v)}</option>`).join('')}</select></label>`).join('')}<div class="customization-preview" style="color:${p.color}">${pawnIcon(p.token)}<span>${t('Your next fortune starts here.','Bir sonraki servetin burada başlar.')}</span></div><button class="button primary wide" type="submit">${t('Use this piece','Bu taşı kullan')}</button></form>`);
 }
 function showAppearance(){
-  openModal(t('Your table','Senin masan'),`<p class="modal-intro">${t('These choices change your view only. Your friends keep theirs.','Bu seçimler yalnızca senin görünümünü değiştirir.')}</p><form id="appearance-form"><label class="field">${t('Tabletop palette','Masa paleti')}<select name="palette"><option value="stone" ${palette==='stone'?'selected':''}>${t('Walnut table','Ceviz masa')}</option><option value="bosphorus" ${palette==='bosphorus'?'selected':''}>${t('Bosphorus felt','Boğaz çuhası')}</option><option value="terracotta" ${palette==='terracotta'?'selected':''}>${t('Light oak','Açık meşe')}</option></select></label><label class="rule-check"><input type="checkbox" name="sound" ${sound?'checked':''}><span><strong>${t('Table sounds','Masa sesleri')}</strong><small>${t('Soft dice, purchase, and building sounds.','Hafif zar, satın alma ve inşa sesleri.')}</small></span></label><label class="rule-check"><input type="checkbox" name="reduced" ${reduceMotion?'checked':''}><span><strong>${t('Reduce motion','Hareketi azalt')}</strong><small>${t('Skip dice and piece animations. Your system preference is also respected.','Zar ve taş animasyonlarını atla. Sistem tercihin de dikkate alınır.')}</small></span></label><button type="submit" class="button primary wide">${t('Save preferences','Tercihleri kaydet')}</button></form>`);
+  openModal(t('Your table','Senin masan'),`<p class="modal-intro">${t('These choices change your view only. Your friends keep theirs.','Bu seçimler yalnızca senin görünümünü değiştirir.')}</p><form id="appearance-form"><label class="field">${t('Tabletop palette','Masa paleti')}<select name="palette"><option value="stone" ${palette==='stone'?'selected':''}>${t('Walnut table','Ceviz masa')}</option><option value="bosphorus" ${palette==='bosphorus'?'selected':''}>${t('Bosphorus felt','Boğaz çuhası')}</option><option value="terracotta" ${palette==='terracotta'?'selected':''}>${t('Light oak','Açık meşe')}</option></select></label><label class="rule-check"><input type="checkbox" name="sound" ${sound?'checked':''}><span><strong>${t('Table sounds','Masa sesleri')}</strong><small>${t('Soft dice, purchase, and building sounds.','Hafif zar, satın alma ve inşa sesleri.')}</small></span></label><label class="rule-check"><input type="checkbox" name="ttsChat" ${ttsChat?'checked':''} ${speech?'':'disabled'}><span><strong>${t('Read chat aloud','Sohbeti sesli oku')}</strong><small>${t('Each player gets their own voice. Natural voices are used when your device has them.','Her oyuncunun kendi sesi olur. Cihazında varsa doğal sesler kullanılır.')}</small></span></label><label class="rule-check"><input type="checkbox" name="ttsPlay" ${ttsPlay?'checked':''} ${speech?'':'disabled'}><span><strong>${t('Announce the play','Oyunu sesli anlat')}</strong><small>${t('A narrator reads rolls, cards, purchases and rent as they happen.','Anlatıcı zarları, kartları, alımları ve kiraları olduğu anda okur.')}</small></span></label><label class="rule-check"><input type="checkbox" name="reduced" ${reduceMotion?'checked':''}><span><strong>${t('Reduce motion','Hareketi azalt')}</strong><small>${t('Skip dice and piece animations. Your system preference is also respected.','Zar ve taş animasyonlarını atla. Sistem tercihin de dikkate alınır.')}</small></span></label><button type="submit" class="button primary wide">${t('Save preferences','Tercihleri kaydet')}</button></form>`);
 }
+// Chat lines and emotes: logged, shown above the speaker's character with a matching face, and read aloud.
 function showReaction(event){
-  const map={wave:['👋',t('Hello!','Merhaba!')],gg:['✦',t('Well played','İyi oyundu')],wow:['!',t('Wow!','Vay!')],lucky:['☘',t('Lucky!','Şanslı!')]};const reaction=map[event.reaction];if(!reaction)return;
-  const el=document.createElement('div');el.className='reaction-bubble';el.innerHTML=`<strong>${reaction[0]}</strong><span>${esc(name(event.playerId))}<small>${reaction[1]}</small></span>`;$('reaction-layer').append(el);setTimeout(()=>el.remove(),2600);
+  const mine=!local&&event.playerId===session?.playerId,seed=Math.max(0,state?.players.findIndex(p=>p.id===event.playerId)??0);
+  if(event.reaction==='chat'){
+    chatLog.push({playerId:event.playerId,text:event.text});sounds.play('chat');
+    scene?.say(event.playerId,event.text,Math.min(9000,Math.max(2000,900+event.text.length*60)));
+    if(ttsChat&&!mine)speak(event.text,{seed});
+  } else {
+    const emote=EMOTES[event.reaction];if(!emote)return;
+    chatLog.push({playerId:event.playerId,text:`${emote[0]} ${t(emote[1],emote[2])}`,emote:true});
+    if(scene?.ready){scene.express(event.playerId,emote[3],2400);scene.say(event.playerId,emote[0],1900,false);}
+    else{const el=document.createElement('div');el.className='reaction-bubble';el.innerHTML=`<strong>${emote[0]}</strong><span>${esc(name(event.playerId))}<small>${t(emote[1],emote[2])}</small></span>`;$('reaction-layer').append(el);setTimeout(()=>el.remove(),2600);}
+  }
+  if(chatLog.length>80)chatLog=chatLog.slice(-60);
+  renderChat();
 }
+// In a pass-and-play game the person at the device speaks as the current human player.
+const speakerId=()=>isBot(actor())?state.players.find(p=>!p.bot&&!p.bankrupt)?.id:actor();
+async function toggleFullscreen(){
+  try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen({navigationUI:'hide'});}
+  catch{notice(t('Fullscreen is not available in this browser.','Bu tarayıcıda tam ekran kullanılamıyor.'));}
+}
+document.addEventListener('fullscreenchange',()=>{document.body.classList.toggle('table-fullscreen',!!document.fullscreenElement);renderExtras();scene?.resize();});
 document.addEventListener('click',async e=>{
-  effects.unlock();
-  const viewChoice=e.target.closest('button[data-view]');if(viewChoice){view=viewChoice.dataset.view;save('omt-board-view',view);applyView();return;}
-  const camera=e.target.closest('[data-camera]');if(camera){const c=camera.dataset.camera;if(c==='reset')scene?.resetCamera();else if(c==='left'||c==='right')scene?.rotate(c==='left'?-.35:.35);else scene?.zoom(c==='in'?1:-1);return;}
+  sounds.unlock();
+  const camera=e.target.closest('[data-camera]');if(camera){const c=camera.dataset.camera;if(c==='orbit'||c==='seat'){cameraMode=c;save('omt-camera',c);scene?.setMode(c);renderExtras();}else if(c==='look')scene?.lockLook(!lookLocked);else if(c==='reset')scene?.resetCamera();else if(c==='left'||c==='right')scene?.rotate(c==='left'?-.35:.35);else scene?.zoom(c==='in'?1:-1);return;}
   const preset=e.target.closest('[data-preset]');if(preset){fillRulesForm(RULE_PRESETS[preset.dataset.preset]);document.querySelectorAll('[data-preset]').forEach(b=>b.classList.toggle('selected',b===preset));return;}
-  const reaction=e.target.closest('[data-reaction]');if(reaction){try{if(local)showReaction({playerId:actor(),reaction:reaction.dataset.reaction});else await session.react(reaction.dataset.reaction);}catch(err){notice(err.message);}return;}
+  const reaction=e.target.closest('[data-reaction]');if(reaction){try{if(local)showReaction({playerId:speakerId(),reaction:reaction.dataset.reaction});else await session.react(reaction.dataset.reaction);}catch(err){notice(err.message);}return;}
   const pref=e.target.closest('[data-theme],[data-lang]');if(pref){if(pref.dataset.theme){theme=pref.dataset.theme;save('omt-theme',theme);}else{lang=pref.dataset.lang;save('omt-lang',lang);}render();return;}
-  const space=e.target.closest('[data-space],[data-inspect]');if(space){selected=Number(space.dataset.space??space.dataset.inspect);renderBoard();renderProperty();updateScene(false);return;}
+  const space=e.target.closest('[data-inspect]');if(space){selected=Number(space.dataset.inspect);renderProperty();updateScene(false);return;}
   const b=e.target.closest('[data-action]');if(!b||b.disabled)return;e.preventDefault();const a=b.dataset.action;
   if(a==='resume'){try{const saved=JSON.parse(read(LOCAL_SAVE,'null'));if(saved?.version!==STATE_VERSION||!Array.isArray(saved.players)||!saved.players[saved.turn])throw 0;local=true;session=null;installState(saved);}catch{forget(LOCAL_SAVE);local=false;state=null;render();notice(t('That saved game could not be opened.','Kayıtlı oyun açılamadı.'));}return;}
   if(a==='cancel-connect'){const pending=session;session=null;pending?.leave(false);state=null;busy=false;render();return;}
-  if(['home','join','local'].includes(a)){if(busy)return;screen=a;renderCenter();return;}
+  if(['home','join','local'].includes(a)){if(busy)return;screen=a;renderCenter();updateScene(false);return;}
   if(animationBusy&&['review-trade','sell-group-confirm','bankrupt-confirm','trade'].includes(a))return;
+  if(a==='fullscreen'){await toggleFullscreen();return;}
+  if(a==='toggle-tts'){ttsChat=!ttsChat;save('omt-tts-chat',ttsChat?'on':'off');if(!ttsChat)speech?.cancel();renderChat();return;}
   if(a==='house-rules'){showHouseRules();return;}if(a==='appearance'){showAppearance();return;}if(a==='customize'){showCustomization(b.dataset.profileIndex===undefined?null:Number(b.dataset.profileIndex));return;}
   if(a==='copy'){await copyInvite();return;}
   if(a==='start'){try{await session.startGame();}catch(err){notice(err.message);}return;}
@@ -445,19 +521,23 @@ document.addEventListener('click',async e=>{
 document.addEventListener('submit',async e=>{
   e.preventDefault();
   if(e.target.id==='rules-form'){try{const form=e.target,value=Object.fromEntries(Object.keys(DEFAULT_RULES).map(k=>{const el=form.elements.namedItem(k);return[k,el.type==='checkbox'?el.checked:typeof DEFAULT_RULES[k]==='string'?el.value:Number(el.value)];}));const normalized=normalizeRules(value);if(state?.kind==='lobby')await session.setRules(normalized);else pendingRules=normalized;$('modal').close();render();notice(t('House rules saved.','Ev kuralları kaydedildi.'));}catch(err){notice(err.message);}return;}
-  if(e.target.id==='profile-form'){try{const form=e.target,field=key=>form.elements.namedItem(key).value,{name:_,...value}=sanitizeProfile({token:field('pawn'),color:field('color'),hair:field('hair'),hairColor:field('hairColor'),skin:field('skin')});if(profileTarget!==null)localProfiles[profileTarget]=value;else{profile=value;save('omt-pawn',profile.token);save('omt-pawn-color',profile.color);save('omt-hair',profile.hair);save('omt-hair-color',profile.hairColor);save('omt-skin',profile.skin);if(state?.kind==='lobby')await session.updateProfile(value);}$('modal').close();render();}catch(err){notice(err.message);}return;}
-  if(e.target.id==='appearance-form'){palette=e.target.elements.namedItem('palette').value;sound=e.target.elements.namedItem('sound').checked;reduceMotion=e.target.elements.namedItem('reduced').checked;save('omt-board-palette',palette);save('omt-game-sound',sound?'on':'off');save('omt-game-motion',reduceMotion?'reduced':'system');effects.configure({sound,reducedMotion:motionOff()});effects.unlock();effects.play('BUILD');if(motionOff()){clearTimeout(motionTimer);animationBusy=false;effects.stop();}$('modal').close();render();return;}
+  if(e.target.id==='chat-form'){const input=$('chat-input'),text=input.value.trim();if(!text)return;try{if(local)showReaction({playerId:speakerId(),reaction:'chat',text:text.replace(/\s+/g,' ').slice(0,200)});else await session.chat(text);input.value='';}catch(err){notice(err.message);}return;}
+  if(e.target.id==='profile-form'){try{const form=e.target,field=key=>form.elements.namedItem(key).value,{name:_,...value}=sanitizeProfile({token:field('pawn'),color:field('color'),finish:field('finish'),body:field('body'),hat:field('hat'),glasses:field('glasses'),neck:field('neck')});if(profileTarget!==null)localProfiles[profileTarget]=value;else{profile=value;save('omt-pawn',profile.token);save('omt-pawn-color',profile.color);save('omt-finish',profile.finish);save('omt-body',profile.body);save('omt-hat',profile.hat);save('omt-glasses',profile.glasses);save('omt-neck',profile.neck);if(state?.kind==='lobby')await session.updateProfile(value);}$('modal').close();render();}catch(err){notice(err.message);}return;}
+  if(e.target.id==='appearance-form'){const field=key=>e.target.elements.namedItem(key);palette=field('palette').value;sound=field('sound').checked;reduceMotion=field('reduced').checked;ttsChat=field('ttsChat').checked;ttsPlay=field('ttsPlay').checked;save('omt-board-palette',palette);save('omt-game-sound',sound?'on':'off');save('omt-game-motion',reduceMotion?'reduced':'system');save('omt-tts-chat',ttsChat?'on':'off');save('omt-tts-play',ttsPlay?'on':'off');sounds.configure({sound});sounds.unlock();sounds.play('BUILD');if(!ttsChat&&!ttsPlay)speech?.cancel();$('modal').close();render();return;}
   if(e.target.id==='online-form'){await connect();}
-  if(e.target.id==='local-form'){local=true;session=null;installState(createGame(Array.from({length:localCount},(_,i)=>({...localProfiles[i],id:`local-${i}`,name:localNames[i].trim()||(localBots[i]?t(`Computer ${i+1}`,`Bilgisayar ${i+1}`):t(`Player ${i+1}`,`Oyuncu ${i+1}`)),bot:localBots[i]})),pendingRules));}
+  if(e.target.id==='local-form'){local=true;session=null;installState(createGame(localPlayers(),pendingRules));}
   if(e.target.id==='bid-form')await act({type:'BID',amount:Number($('bid-amount').value)});
   if(e.target.id==='trade-form'){const action={type:'OFFER_TRADE',targetId:$('trade-target').value,giveCash:Number($('give-cash').value),receiveCash:Number($('receive-cash').value),giveProperties:[...e.target.querySelectorAll('[name="give"]:checked')].map(x=>Number(x.value)),receiveProperties:[...e.target.querySelectorAll('[name="receive"]:checked')].map(x=>Number(x.value)),giveCards:Number($('give-cards')?.value||0),receiveCards:Number($('receive-cards')?.value||0)};if(await act(action))$('modal').close();}
 });
-document.addEventListener('input',e=>{if(e.target.id==='player-name')draftName=e.target.value;if(e.target.id==='room-code')draftCode=e.target.value;if(e.target.dataset.localName!==undefined)localNames[Number(e.target.dataset.localName)]=e.target.value;});
-document.addEventListener('change',e=>{if(e.target.id==='local-count'){localCount=Number(e.target.value);renderCenter();}if(e.target.dataset.localBot!==undefined){localBots[Number(e.target.dataset.localBot)]=e.target.checked;renderCenter();}if(e.target.id==='trade-target')$('receive-deeds').innerHTML=tradeChecks(e.target.value,'receive');if(e.target.closest('#profile-form')){const form=$('profile-form'),preview=form.querySelector('.customization-preview');preview.style.color=form.elements.namedItem('color').value;preview.querySelector('svg').outerHTML=pawnIcon(form.elements.namedItem('pawn').value);}});
+document.addEventListener('input',e=>{if(e.target.id==='player-name')draftName=e.target.value;if(e.target.id==='room-code')draftCode=e.target.value;if(e.target.dataset.localName!==undefined)localNames[Number(e.target.dataset.localName)]=e.target.value;if(e.target.id==='player-name'||e.target.dataset.localName!==undefined)updateScene(false);});
+document.addEventListener('change',async e=>{if(e.target.id==='local-count'){localCount=Number(e.target.value);renderCenter();updateScene(false);}if(e.target.dataset.localBot!==undefined){localBots[Number(e.target.dataset.localBot)]=e.target.checked;renderCenter();}if(e.target.id==='space-select'){selected=Number(e.target.value);renderProperty();updateScene(false);$('space-select')?.focus();}
+  if(e.target.dataset.auctionToggle!==undefined){const auctions=e.target.checked;try{if(state?.kind==='lobby')await session.setRules({...state.settings,auctions});else pendingRules={...pendingRules,auctions};}catch(err){notice(err.message);}render();return;}
+  if(e.target.id==='trade-target'){const other=player(e.target.value);$('receive-deeds').innerHTML=tradeChecks(e.target.value,'receive');$('their-cash').textContent=`${t('they have','onda')} ${cash(other?.cash)}`;$('receive-cash').max=other?.cash||0;}if(e.target.closest('#profile-form')){const form=$('profile-form'),preview=form.querySelector('.customization-preview');preview.style.color=form.elements.namedItem('color').value;preview.querySelector('svg').outerHTML=pawnIcon(form.elements.namedItem('pawn').value);}});
 $('rules-button').addEventListener('click',()=>openModal(t('How to play','Nasıl oynanır'),rules()));
 $('close-modal').addEventListener('click',()=>$('modal').close());
 $('modal').addEventListener('click',e=>{if(e.target===$('modal')){const r=$('modal').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('modal').close();}});
 window.addEventListener('beforeunload',e=>{if(game()&&!local&&state.phase!=='finished'){e.preventDefault();e.returnValue='';}});
-systemTheme.addEventListener('change',()=>updateScene(false));systemMotion.addEventListener('change',()=>{effects.configure({reducedMotion:motionOff()});render();});
-if(!['3d','2d'].includes(view))view='3d';if(!['stone','bosphorus','terracotta'].includes(palette))palette='stone';
-if(draftCode)screen='join';buildBoard();render();applyView();
+systemTheme.addEventListener('change',()=>updateScene(false));systemMotion.addEventListener('change',()=>render());
+speech?.getVoices(); // Chrome loads its voice list lazily.
+if(!['stone','bosphorus','terracotta'].includes(palette))palette='stone';
+if(draftCode)screen='join';render();ensureScene();

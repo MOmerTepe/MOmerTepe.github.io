@@ -1,13 +1,13 @@
-import { createGame, applyAction } from './engine.js?v=20261209-1';
-import { DEFAULT_RULES, normalizeRules } from './rules.js?v=20261209-1';
-import { PLAYER_COLORS, sanitizeProfile } from './cosmetics.js?v=20261209-1';
-import { getIceConfig } from './ice-config.js?v=20261209-1';
+import { createGame, applyAction } from './engine.js?v=20261209-3';
+import { DEFAULT_RULES, normalizeRules } from './rules.js?v=20261209-3';
+import { PLAYER_COLORS, sanitizeProfile } from './cosmetics.js?v=20261209-3';
+import { getIceConfig } from './ice-config.js?v=20261209-3';
 
 // The page stays entirely static. PeerJS supplies signaling and WebRTC transport;
 // the room creator's browser is the only authority allowed to change game state.
-const PROTOCOL = 3;
+const PROTOCOL = 4;
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const PREFIX = 'omertepe-estates-v3-';
+const PREFIX = 'omertepe-estates-v4-';
 const MAX_PLAYERS = 6;
 const CONNECT_TIMEOUT = 20000;
 const LIBRARY_TIMEOUT = 15000;
@@ -17,8 +17,10 @@ const HELLO_INTERVAL = 2000;
 const HELLO_TIMEOUT = 15000;
 const RECONNECT_GRACE = 90000;
 const MAX_MESSAGE = 8192;
-const REACTIONS = new Set(['wave', 'gg', 'wow', 'lucky']);
-const REACTION_COOLDOWN = 2000;
+// Expressions a player can pull, plus 'chat', which carries a short line of text.
+const REACTIONS = new Set(['wave', 'gg', 'wow', 'lucky', 'laugh', 'sad', 'angry', 'think', 'chat']);
+const REACTION_COOLDOWN = 2000, CHAT_COOLDOWN = 700, CHAT_LENGTH = 200;
+const cleanChat = value => typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, CHAT_LENGTH) : '';
 let peerScript;
 
 const clone = value => JSON.parse(JSON.stringify(value));
@@ -134,7 +136,7 @@ export class RoomSession {
     this._lastConnectError = '';
   }
 
-  get players() { return [...this._roster.values()].map(({ id, name, token, color, hair, hairColor, skin, connected }) => ({ id, name, token, color, hair, hairColor, skin, connected })); }
+  get players() { return [...this._roster.values()].map(player => ({ id: player.id, ...sanitizeProfile(player), connected: player.connected })); }
   get connectedPlayerIds() { return this.players.filter(p => p.connected).map(p => p.id); }
   get shareUrl() {
     const url = new URL(location.href);
@@ -583,7 +585,7 @@ export class RoomSession {
     }
     try {
       if (data.type === 'profile') this._applyProfile(record.playerId, data.profile);
-      else if (data.type === 'reaction') this._applyReaction(record.playerId, data.reaction);
+      else if (data.type === 'reaction') this._applyReaction(record.playerId, data.reaction, data.text);
       else {
         if (this.state?.kind === 'lobby') throw new Error('Wait for the host to start the game.');
         this.state = applyAction(this.state, record.playerId, data.action, randomNumber);
@@ -672,31 +674,40 @@ export class RoomSession {
 
   _deliverReaction(event) {
     if (!isObject(event) || !this._roster.has(event.playerId) || !REACTIONS.has(event.reaction) || !/^[a-f0-9]{32}$/.test(event.id) || this._reactionSeen.has(event.id)) return;
+    const text = event.reaction === 'chat' ? cleanChat(event.text) : '';
+    if (event.reaction === 'chat' && !text) return;
     this._reactionSeen.add(event.id);
     if (this._reactionSeen.size > 64) this._reactionSeen.delete(this._reactionSeen.values().next().value);
-    this._notify('onReaction', { playerId: event.playerId, reaction: event.reaction, id: event.id });
+    this._notify('onReaction', { playerId: event.playerId, reaction: event.reaction, id: event.id, ...(text ? { text } : {}) });
   }
 
-  _applyReaction(playerId, reaction) {
+  _applyReaction(playerId, reaction, text) {
     if (!this._active || !this._roster.get(playerId)?.connected) throw new Error('Join the room before reacting.');
     if (!REACTIONS.has(reaction)) throw new Error('Choose a supported reaction.');
+    const chat = reaction === 'chat' ? cleanChat(text) : '';
+    if (reaction === 'chat' && !chat) throw new Error('Write a message first.');
     const previous = this._lastReaction.get(playerId);
-    if (previous !== undefined && Date.now() - previous < REACTION_COOLDOWN) throw new Error('Wait two seconds before sending another reaction.');
+    if (previous !== undefined && Date.now() - previous < (chat ? CHAT_COOLDOWN : REACTION_COOLDOWN)) throw new Error(chat ? 'You are sending messages too quickly.' : 'Wait two seconds before sending another reaction.');
     this._lastReaction.set(playerId, Date.now());
-    const event = { playerId, reaction, id: randomHex() };
+    const event = { playerId, reaction, id: randomHex(), ...(chat ? { text: chat } : {}) };
     this._deliverReaction(event);
     for (const record of this._connections.values()) if (record.playerId) this._send(record.conn, { type: 'reaction', event });
   }
 
-  react(reaction) {
+  react(reaction, text) {
     if (!this._active || !this.state) return Promise.reject(new Error('Join a room first.'));
     if (!REACTIONS.has(reaction)) return Promise.reject(new Error('Choose a supported reaction.'));
     if (this.isHost) {
-      try { this._applyReaction(this.playerId, reaction); return Promise.resolve(); }
+      try { this._applyReaction(this.playerId, reaction, text); return Promise.resolve(); }
       catch (error) { return Promise.reject(error); }
     }
-    return this._request('reaction', { reaction }).then(() => undefined);
+    const chat = reaction === 'chat' ? cleanChat(text) : '';
+    if (reaction === 'chat' && !chat) return Promise.reject(new Error('Write a message first.'));
+    return this._request('reaction', chat ? { reaction, text: chat } : { reaction }).then(() => undefined);
   }
+
+  // A line of table talk: shown on the chat log, above the speaker's character, and read aloud.
+  chat(text) { return this.react('chat', text); }
 
   startGame() {
     if (!this.isHost || this.state?.kind !== 'lobby') return Promise.reject(new Error('Only the host can start a room.'));
