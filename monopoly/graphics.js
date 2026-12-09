@@ -10,10 +10,24 @@ const paths = {
   hotel: '<path d="M6 29V4h20v25M3 29h26M13 29v-7h6v7M11 9h2m6 0h2M11 15h2m6 0h2"/>',
   dice: '<rect x="5" y="5" width="22" height="22" rx="4"/><circle cx="11" cy="11" r="1"/><circle cx="21" cy="21" r="1"/><circle cx="16" cy="16" r="1"/>',
 };
-// How long the dice take before a piece starts moving, per board view.
-export const DICE_MS = Object.freeze({ '2d': 650, '3d': 1700 });
-// How long a piece takes to hop one space.
-export const STEP_MS = Object.freeze({ '2d': 160, '3d': 300 });
+// How long each kind of game event plays, per board view. The 3D table, the 2D board and
+// the narration all schedule from eventTimeline(), so captions match what is on screen.
+export const EVENT_MS = Object.freeze({
+  '3d': Object.freeze({roll:1600, step:260, jump:950, land:350, card:3000, pay:900, buy:900, build:650, sell:450, mortgage:500, unmortgage:500, jail:500, release:300, bankrupt:1300, win:2000, turn:400, auction:400, bid:250, pass:200, trade:800, debt:600, rentFree:500, own:300, unsold:300, declined:300, jailStay:400}),
+  '2d': Object.freeze({roll:650, step:140, jump:400, land:200, card:2200, pay:450, buy:350, build:250, sell:200, mortgage:200, unmortgage:200, jail:300, release:150, bankrupt:600, win:900, turn:200, auction:200, bid:150, pass:100, trade:300, debt:300, rentFree:300, own:150, unsold:150, declined:150, jailStay:200}),
+});
+export function eventTimeline(events = [], view = '3d', reduced = false) {
+  const ms = EVENT_MS[view] || EVENT_MS['3d'], steps = [];
+  let at = 0;
+  for (const event of events) {
+    const duration = reduced ? 0 : event.type === 'move' ? (event.jump ? ms.jump : event.path.length * ms.step) : event.type === 'pay' && !event.amount ? 0 : ms[event.type] ?? 0;
+    steps.push({ event, at, duration }); at += duration;
+  }
+  return { steps, total: at };
+}
+// The 2D board's pawn animation still uses these two.
+export const DICE_MS = Object.freeze({ '2d': EVENT_MS['2d'].roll, '3d': EVENT_MS['3d'].roll });
+export const STEP_MS = Object.freeze({ '2d': EVENT_MS['2d'].step, '3d': EVENT_MS['3d'].step });
 export function pawnIcon(id='ferry',className='pawn-icon') {
   return `<svg class="${className}" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[id]||paths.ferry}</svg>`;
 }

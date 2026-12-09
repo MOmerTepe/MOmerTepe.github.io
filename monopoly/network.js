@@ -1,13 +1,13 @@
-import { createGame, applyAction } from './engine.js?v=20261111-4';
-import { DEFAULT_RULES, normalizeRules } from './rules.js?v=20261111-4';
-import { PLAYER_COLORS, sanitizeProfile } from './cosmetics.js?v=20261111-4';
-import { getIceConfig } from './ice-config.js?v=20261111-4';
+import { createGame, applyAction } from './engine.js?v=20261209-1';
+import { DEFAULT_RULES, normalizeRules } from './rules.js?v=20261209-1';
+import { PLAYER_COLORS, sanitizeProfile } from './cosmetics.js?v=20261209-1';
+import { getIceConfig } from './ice-config.js?v=20261209-1';
 
 // The page stays entirely static. PeerJS supplies signaling and WebRTC transport;
 // the room creator's browser is the only authority allowed to change game state.
-const PROTOCOL = 2;
+const PROTOCOL = 3;
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const PREFIX = 'omertepe-estates-v2-';
+const PREFIX = 'omertepe-estates-v3-';
 const MAX_PLAYERS = 6;
 const CONNECT_TIMEOUT = 20000;
 const LIBRARY_TIMEOUT = 15000;

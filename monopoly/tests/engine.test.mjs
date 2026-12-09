@@ -138,9 +138,11 @@ test('third failed detour attempt incurs debt then moves after liquidation',() =
 });
 
 test('detour pass is consumed before bail money',() => {
-  const before=game(); Object.assign(before.players[0],{inJail:true,position:10,jailCards:1});
+  const before=game(); Object.assign(before.players[0],{inJail:true,position:10,jailCards:['community']});
+  before.decks.community=before.decks.community.filter(id => id!=='c-pass');
   const state=act(before,'PAY_BAIL');
-  assert.equal(state.players[0].jailCards,0);
+  assert.deepEqual(state.players[0].jailCards,[]);
+  assert.equal(state.decks.community.at(-1),'c-pass');
   assert.equal(state.players[0].cash,1500);
   assert.equal(state.players[0].inJail,false);
   assert.equal(state.phase,'roll');
@@ -323,8 +325,9 @@ test('eliminated players cannot act, receive trades, or receive retained-propert
 });
 
 test('opportunity cards can move to START and award salary exactly once',() => {
-  const values=[(3-.5)/6,(4-.5)/6,0];
-  const state=act(game(),'ROLL',{},'p0',()=>values.shift());
+  const values=[(3-.5)/6,(4-.5)/6];
+  const before=game(); before.decks.chance.unshift(...before.decks.chance.splice(before.decks.chance.indexOf('o-start'),1));
+  const state=act(before,'ROLL',{},'p0',()=>values.shift());
   assert.equal(state.players[0].position,0);
   assert.equal(state.players[0].cash,1700);
   assert.equal(state.lastCard.type,'chance');
@@ -384,7 +387,8 @@ test('all presets have independent starting cash and persist their complete rule
   for (const preset of Object.values(RULE_PRESETS)) {
     const state=customGame(preset);
     assert.deepEqual(state.settings,preset);
-    assert.ok(state.players.every(player => player.cash===preset.startingCash));
+    // The short game deals deeds that are paid for from the starting cash.
+    assert.ok(state.players.every(player => player.cash+Object.entries(state.properties).filter(([,d]) => d.owner===player.id).reduce((sum,[i]) => sum+BOARD[i].price,0)===preset.startingCash));
     assert.equal(state.freeParkingPot,0);
     assert.equal(state.lastMove,null);
     assert.equal(state.lastAction,null);
@@ -427,9 +431,10 @@ test('exact START awards the configured salary once, optionally doubled',() => {
 });
 
 test('START cards apply the exact-landing bonus once and describe the actual configured award',() => {
-  for (const [roll,card] of [[[3,4],0],[[1,1],0.8]]) {
+  for (const roll of [[3,4],[1,1]]) {
     let state=customGame({salary:400,doubleSalaryOnGo:true});
-    const values=[...roll.map(value => (value-.5)/6),card];
+    state.decks={chance:['o-start'],community:['c-start']};
+    const values=roll.map(value => (value-.5)/6);
     state=act(state,'ROLL',{},'p0',()=>values.shift());
     assert.equal(state.players[0].cash,2300);
     assert.equal(state.players[0].position,0);
@@ -454,7 +459,8 @@ test('rent multiplier rounds up once for properties, stations, utilities, and ca
 
 test('landing rent combines house rules with the next-station card before rounding',() => {
   let state=owned(customGame({rentMultiplier:0.5}),[15],'p1');
-  const values=[(3-.5)/6,(4-.5)/6,0.8];
+  state.decks.chance=['o-station-a'];
+  const values=[(3-.5)/6,(4-.5)/6];
   state=act(state,'ROLL',{},'p0',()=>values.shift());
   assert.equal(state.players[0].position,15);
   assert.equal(state.players[0].cash,1475);
@@ -518,9 +524,10 @@ test('bankruptcy adds only the actual remaining tax payment to the Tea Break pot
 
 test('card fees and detour bail do not feed the board-tax pot',() => {
   let state=customGame({freeParkingPot:true});
-  const values=[(3-.5)/6,(4-.5)/6,0.9];
+  state.decks.chance=['o-fine'];
+  const values=[(3-.5)/6,(4-.5)/6];
   state=act(state,'ROLL',{},'p0',()=>values.shift());
-  assert.equal(state.players[0].cash,1450);
+  assert.equal(state.players[0].cash,1485);
   assert.equal(state.freeParkingPot,0);
   state=customGame({freeParkingPot:true});
   Object.assign(state.players[0],{position:10,inJail:true});
@@ -586,7 +593,8 @@ test('movement and action events are deterministic, include card routes, and cle
   assert.deepEqual(state.lastAction,{id:2,type:'BUY',playerId:'p0',property:3});
   state=game();
   state.players[0].position=29;
-  const values=[(3-.5)/6,(4-.5)/6,0.7,0.8]; // 36 chance -> back 3 -> 33 fund -> START.
+  state.decks={chance:['o-back'],community:['c-start']};
+  const values=[(3-.5)/6,(4-.5)/6]; // 36 chance -> back 3 -> 33 fund -> START.
   state=act(state,'ROLL',{},'p0',()=>values.shift());
   assert.deepEqual(state.lastMove.path,[30,31,32,33,34,35,36,35,34,33,34,35,36,37,38,39,0]);
   assert.equal(state.lastMove.from,29);
@@ -607,7 +615,7 @@ test('jail jumps are explicit teleports after the walked route',() => {
 test('old default game snapshots gain new settings and animation fields on their next action',() => {
   const before=game();
   before.settings={salary:200,bail:50};
-  delete before.freeParkingPot; delete before.lastMove; delete before.lastAction;
+  delete before.freeParkingPot; delete before.lastMove; delete before.lastAction; delete before.round; delete before.events;
   const state=act(before,'ROLL',{},'p0',dice(1,2));
   assert.deepEqual(state.settings,DEFAULT_RULES);
   assert.equal(state.freeParkingPot,0);
@@ -615,9 +623,9 @@ test('old default game snapshots gain new settings and animation fields on their
 });
 
 test('a held detour pass is spent instead of bail on the third failed roll',() => {
-  const before=game(); Object.assign(before.players[0],{inJail:true,position:10,jailCards:1,jailTurns:2});
+  const before=game(); Object.assign(before.players[0],{inJail:true,position:10,jailCards:['chance'],jailTurns:2});
   const state=act(before,'ROLL',{},'p0',dice(1,2));
-  assert.equal(state.players[0].jailCards,0);
+  assert.deepEqual(state.players[0].jailCards,[]);
   assert.equal(state.players[0].cash,1500);
   assert.equal(state.players[0].inJail,false);
   assert.equal(state.players[0].position,13);

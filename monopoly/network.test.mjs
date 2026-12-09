@@ -291,7 +291,7 @@ test('quick reactions reach every player once, are seat-bound and rate limited w
   await flush();
   assert.deepEqual(guest.reactions, host.reactions);
   assert.equal(guest.reactions.length, 2);
-  guest.value._receiveFromHost({ protocol: 2, type: 'reaction', event: host.reactions[0] });
+  guest.value._receiveFromHost({ protocol: 3, type: 'reaction', event: host.reactions[0] });
   assert.equal(guest.reactions.length, 2);
   await assert.rejects(host.value.react('lucky'), /two seconds/);
   assert.deepEqual(host.value.state, before);
@@ -300,10 +300,10 @@ test('quick reactions reach every player once, are seat-bound and rate limited w
   await assert.rejects(guest.value.react('gg'), /two seconds/);
 });
 
-test('protocol v2 isolates rooms and reports incompatible wire messages clearly', async t => {
+test('protocol v3 isolates rooms and reports incompatible wire messages clearly', async t => {
   const { host, guest } = await room(t);
-  assert.match(host.value._peer.id, /^omertepe-estates-v2-/);
-  guest.value._hostConnection.send({ protocol: 1, type: 'hello' });
+  assert.match(host.value._peer.id, /^omertepe-estates-v3-/);
+  guest.value._hostConnection.send({ protocol: 2, type: 'hello' });
   await flush();
   assert.ok(guest.errors.some(message => /different game version.*Refresh/.test(message)));
   assert.equal(guest.value.state, null);

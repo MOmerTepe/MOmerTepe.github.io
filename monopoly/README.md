@@ -5,9 +5,11 @@ An original Istanbul-themed property-trading game for 2–6 friends, at `/monopo
 ## The table and your pawn
 
 - Choose a ferry, cat, tower, tulip, tea glass, or tram pawn in one of eight colors. Online players choose their own appearance in the lobby; local players can each have a different pawn.
-- The optional 3D board presents modeled pawns, houses, hotels, and Istanbul scenery, with animated dice and movement. Drag to rotate, use the wheel or controls to zoom, and select a space to inspect its deed. The 2D board provides native keyboard-accessible space buttons and the same game controls, and remains available when 3D cannot load.
-- Switch the board palette and 3D/2D view independently of the other players. These choices do not affect rules or room state.
-- Sound is off until enabled. Reduced motion follows the operating-system preference and can also be selected in the game. Animation events come from the game state so displays can animate movement without changing the underlying rules.
+- The 3D table is rendered with Three.js's WebGPU renderer, which falls back to WebGL 2 automatically; the caption shows which one is running. It uses physically based materials, a shaded lamp with soft shadows, ground-truth ambient occlusion, and canvas-printed textures for the board, deeds, cards, and banknotes. Every player has a seat with their cash in note stacks, deeds face up (face down when mortgaged), and any Detour passes. The bank tray holds the 32 houses and 12 hotels, and the two card decks sit on the board.
+- Each action is shown as it happens: dice are thrown and settle on their faces, pawns hop square by square, banknotes fly between the payer, the bank, the Tea Break pot, and the payee, drawn cards are lifted and turned to the camera, deeds slide to their new owner, and buildings drop onto their colour band. A play-by-play caption in English or Turkish appears with each step, from the same event timeline, so the words match the table. Drag to rotate, use the wheel or controls to zoom, and select a space to inspect its deed.
+- The 2D board provides native keyboard-accessible space buttons, the same captions, and the same game controls, and remains available when 3D cannot load.
+- Switch the tabletop (walnut, Bosphorus felt, or light oak) and 3D/2D view independently of the other players. These choices do not affect rules or room state.
+- Sound is off until enabled. Reduced motion follows the operating-system preference and can also be selected in the game; it skips the animations but keeps the captions.
 
 ## Play online
 
@@ -18,7 +20,9 @@ An original Istanbul-themed property-trading game for 2–6 friends, at `/monopo
 
 The host's browser maintains the room and validates player actions. Refreshing or closing the host tab ends that room: there is no persistent server or automatic host migration. Guests automatically retry a lost connection for up to 90 seconds. A returning guest can manually rejoin from the original browser tab/session while the host is still present. Room links use an eight-character code, such as `#room=ABCD-2345`, and are intended to be shared privately with friends.
 
-A disconnected player keeps their seat after the game starts, and play waits when their turn arrives. There is no automatic turn timer or replacement bot. The host can remove disconnected seats in the lobby before starting.
+A disconnected player keeps their seat after the game starts, and play waits when their turn arrives. There is no automatic turn timer or replacement bot online. The host can remove disconnected seats in the lobby before starting.
+
+On one device, tick "Computer" next to any seat to fill it with a computer player (`ai.js`). Computer players only choose among actions the engine accepts: they buy when they can keep a cash reserve or complete a set, bid up to a value-based limit, build on complete sets, pay the cheaper City Tax option, raise cash by mortgaging and selling before going bankrupt, and accept a trade only when it gains them value. They act after the table finishes showing the previous move.
 
 ## Classic rules
 
@@ -28,11 +32,13 @@ Classic is the default preset. The settings listed in the next section can chang
 - Buy unowned properties when you land on them, or send them to a turn-based auction. Everyone may bid, including the player who declined the purchase.
 - Collect rent from visitors. Complete color groups double undeveloped rent and allow building. Build and sell evenly across a group, using the bank's supply of 32 houses and 12 hotels.
 - Mortgage an undeveloped property for half its price; redeem it for that amount plus 10% interest. Mortgaged properties collect no rent. Sell a group's buildings before mortgaging or trading its properties.
-- Negotiate trades of cash and properties. The recipient must accept an offer for it to take effect.
-- Doubles earn another roll; three consecutive doubles send you to Detour. Leave by rolling doubles, paying ₺50, or using a pass. A third failed attempt requires the ₺50 payment before moving.
+- Negotiate trades of cash, properties, and Detour passes. The recipient must accept an offer for it to take effect. A mortgaged deed changes hands still mortgaged, and its new owner immediately pays the bank 10% of its mortgage value.
+- Opportunity and City Fund are shuffled 16-card decks. A card goes back under its deck after use; a Detour pass is kept until used or traded, then returns under its deck. Cards include moving to named spaces, the nearest station (double rent) or utility (10× the dice), going back three spaces, repairs per house and hotel, and paying or collecting from every other player.
+- Doubles earn another roll; three consecutive doubles send you to Detour. Leave by rolling doubles, paying ₺50, or using a pass. A third failed attempt requires the ₺50 payment before moving. Owners on a Detour still collect rent unless that rule is switched off.
+- City Tax is a flat ₺200 by default; the classic income-tax option lets you choose ₺200 or 10% of your net worth (cash, printed deed prices at half value when mortgaged, and building costs).
 - If you owe more cash than you have, sell buildings, mortgage assets, or negotiate a trade. The debt settles when enough cash is available, or you can declare bankruptcy. Assets pass to the creditor or return to the bank, as appropriate. You can sell every building in a color group at once, including when the bank has too few houses to downgrade a hotel individually.
 
-Some rules deliberately keep play simple: event cards are independent random draws and trading a mortgaged property adds no transfer fee. Classic disables the Tea Break pot. On bankruptcy to another player, buildings are liquidated at half cost and their value passes to the creditor; on bankruptcy to the bank, buildings return to its supply and properties become unowned. There are no bots or time limits.
+Classic disables the Tea Break pot. On bankruptcy to another player, buildings are liquidated at half cost and their value passes to the creditor, along with any Detour passes; on bankruptcy to the bank, buildings return to its supply, properties become unowned, and passes go back under their decks. When a player who is collecting from everyone on a card meets someone short of cash, that player pays what they hold rather than entering debt.
 
 ## Custom rules
 
@@ -48,8 +54,12 @@ Choose a preset, then adjust individual rules before starting. Only the room hos
 | `freeParkingPot` | Off | When on, paid board taxes feed the Tea Break pot; landing there collects and clears it. |
 | `doubleSalaryOnGo` | Off | When on, landing exactly on START receives twice the configured salary. |
 | `evenBuilding` | On | When on, build and sell evenly within a color group. Off permits any building order within the group. |
+| `jailRent` | On | When off, owners on a Detour collect no rent. |
+| `incomeTax` | `flat` | `flat`: City Tax costs ₺200. `choice`: pay ₺200 or 10% of net worth. |
+| `dealProperties` | 0 | 0, 2, 3, 4 random deeds dealt to each player at the start, paid for from starting cash (the short game). |
+| `roundLimit` | 0 (none) | 0, 10, 20, 30, 50 rounds; when reached, the highest net worth wins and the final standings are shown. |
 
-The Quick preset starts with ₺1,000, pays ₺100 at START, and uses 1.5× rent. Its other settings match Classic. The Generous preset starts with ₺2,500, pays ₺300 at START, charges ₺25 for Detour, and enables both the Tea Break pot and double salary for exact START landings. Its other settings match Classic.
+The Quick preset starts with ₺1,000, pays ₺100 at START, and uses 1.5× rent. Its other settings match Classic. The Generous preset starts with ₺2,500, pays ₺300 at START, charges ₺25 for Detour, and enables both the Tea Break pot and double salary for exact START landings. The Short game preset deals two deeds to each player and ends after 20 rounds. Other settings in each preset match Classic.
 
 The Tea Break pot receives only money actually paid for the City Tax and Restoration Levy board spaces. An unpaid tax enters the pot when the debt settles; bankruptcy contributes only the cash paid. Card fees, repairs, and bail do not feed the pot. START cards use the configured salary and exact-landing bonus without paying it twice; a next-station card combines its double rent with the configured rent multiplier before rounding.
 
@@ -71,7 +81,7 @@ For deployment, publish this repository through its existing GitHub Pages config
 
 GitHub Pages serves the HTML, CSS, JavaScript, vendored PeerJS 1.5.5 browser library, and vendored Three.js 0.186.1 rendering library. Both libraries retain their MIT licenses in `vendor/`. Three.js is loaded for the 3D view; it does not change the transport or require a server.
 
-PeerJS signaling introduces players, then WebRTC data channels carry room state and player commands. The host applies commands to one authoritative game state and distributes updates to guests. Online protocol version 2 includes validated room rules and pawn cosmetics; its room identifiers use the `omertepe-estates-v2-` prefix. Older protocol versions cannot join these rooms, so all participants should reload the current page before joining.
+PeerJS signaling introduces players, then WebRTC data channels carry room state and player commands. The host applies commands to one authoritative game state and distributes updates to guests. Each update carries the list of events its action produced, so every player's table replays the same dice, moves, payments, and cards. Online protocol version 3 includes validated room rules, pawn cosmetics, card decks, and these events; its room identifiers use the `omertepe-estates-v3-` prefix. Older protocol versions cannot join these rooms, so all participants should reload the current page before joining.
 
 WebRTC still needs network infrastructure: signaling coordinates connections, STUN discovers addresses, and TURN relays traffic when a direct connection is unavailable. The game explicitly configures its ICE servers in `ice-config.js` instead of using the relay endpoints bundled with PeerJS:
 
@@ -100,17 +110,18 @@ Display names, pawn choices, room membership, rules, actions, and game state are
 ## Files
 
 - `index.html`, `game.css`, `app.js`: the game page, responsive board, and controls.
-- `board.js`: Istanbul spaces, prices, rents, and color groups.
-- `engine.js`: game state, turn validation, property actions, rules, and deterministic animation events.
-- `rules.js`: validated room rule schema and Classic, Quick, and Generous presets.
+- `board.js`: Istanbul spaces, prices, rents, color groups, and the two 16-card decks in English and Turkish.
+- `engine.js`: game state, turn validation, property actions, rules, card decks, net worth, and the per-action event list that drives every animation and caption.
+- `rules.js`: validated room rule schema and Classic, Quick, Generous, and Short game presets.
+- `ai.js`: computer players for local tables.
 - `cosmetics.js`: six pawn identifiers, eight colors, and sanitized player profiles.
-- `graphics.js`: pawn/building graphics and optional audio and motion effects.
-- `scene.js`: Three.js board, modeled city and pieces, movement animation, space selection, and camera controls.
+- `graphics.js`: pawn/building graphics, optional audio and 2D motion effects, and `eventTimeline()`, which schedules the 3D scene, 2D board, and captions from one set of durations.
+- `scene.js`: the WebGPU/WebGL 2 table: printed board, seats, bank, decks, dice, pieces, event animations, space selection, and camera controls.
 - `network.js`: rooms, host validation, state synchronization, and reconnects.
 - `ice-config.js`: static browser STUN/TURN configuration and strict TURN validation.
 - `vendor/peerjs.min.js`, `vendor/LICENSE.peerjs`: pinned PeerJS 1.5.5 and its license.
-- `vendor/three.module.js`, `vendor/three.core.js`, `vendor/LICENSE.three`: pinned Three.js 0.186.1 and its MIT license.
-- `tests/`: deterministic engine checks.
+- `vendor/three.webgpu.js`, `vendor/three.tsl.js`, `vendor/three.core.js`, `vendor/addons/GTAONode.js`, `vendor/addons/BloomNode.js`, `vendor/LICENSE.three`: pinned Three.js 0.186.1 (WebGPU build, shading language, and two post-processing nodes) and its MIT license. `index.html` maps the `three/webgpu` and `three/tsl` imports to these files.
+- `tests/`: deterministic engine and rules checks, including a full game between computer players.
 - `network.test.mjs`: transport checks with a simulated PeerJS network.
 - `ice-config.test.mjs`: configuration validation and a separately reported deployment relay-readiness check.
 
