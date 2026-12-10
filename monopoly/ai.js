@@ -1,6 +1,6 @@
 // Computer players for local tables. They only choose among actions the engine accepts.
-import { BOARD, GROUPS } from './board.js?v=20261209-3';
-import { applyAction } from './engine.js?v=20261209-3';
+import { BOARD, GROUPS } from './board.js?v=20261210-1';
+import { applyAction } from './engine.js?v=20261210-1';
 
 const legal = (state, actor, action) => { try { applyAction(state, actor, action, () => .5); return true; } catch { return false; } };
 const owned = (state, id) => Object.entries(state.properties).filter(([, asset]) => asset.owner === id).map(([index]) => Number(index));

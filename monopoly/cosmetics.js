@@ -18,11 +18,22 @@ export const PLAYER_COLORS = Object.freeze([
 
 // What a piece is cast in: three metals, or painted in the player's colour.
 export const FINISHES = Object.freeze(['pewter', 'gold', 'bronze', 'enamel']);
-// Every player sits at the table as a soft clay blob in one of these colours. Accessories take the player's colour.
-export const BLOB_COLORS = Object.freeze(['#b4a3e3', '#8fc9b5', '#f1b49c', '#9cc0ea', '#efd384', '#e9a2bf', '#a8c487', '#ef9876', '#e7e0d1', '#7a7487']);
-export const HATS = Object.freeze(['none', 'fez', 'top', 'bowler', 'beanie', 'cap', 'beret', 'party', 'crown']);
-export const GLASSES = Object.freeze(['none', 'round', 'square', 'sun', 'monocle', 'thick']);
-export const NECKWEAR = Object.freeze(['none', 'bowtie', 'formal', 'tie', 'scarf']);
+// Every player is a clay blob from the Blob Character Framework (assets/blob-kit.glb): one of its body
+// colours and one piece per accessory slot. The bow tie takes the player's own colour.
+export const BLOB_COLORS = Object.freeze(['#bf8fe6', '#f5cc5c', '#8fd1b3', '#eb6157', '#9ecceb', '#f28f38', '#f0b8c2', '#2ea3ad', '#3d4552', '#e0c7a3', '#298542']);
+export const HATS = Object.freeze(['none', 'chef', 'deerstalker', 'tricorn', 'aviator', 'wizard', 'crown', 'beanie', 'headphones', 'cowboy', 'top']);
+export const GLASSES = Object.freeze(['none', 'round', 'eyepatch', 'visor', 'monocle']);
+export const NECKWEAR = Object.freeze(['none', 'bowtie', 'neckerchief', 'capelet', 'bandana', 'aviator-scarf', 'wizard-cape', 'royal-cape', 'scarf', 'cyber-collar', 'cowboy-bandana', 'ascot']);
+export const BADGES = Object.freeze(['none', 'sheriff', 'medallion', 'core']);
+// The framework's eleven outfits, in its own order.
+export const BLOB_PRESETS = Object.freeze([
+  ['lavender', 0, 'none', 'none', 'bowtie', 'none'], ['chef', 1, 'chef', 'none', 'neckerchief', 'none'],
+  ['detective', 2, 'deerstalker', 'round', 'capelet', 'none'], ['pirate', 3, 'tricorn', 'eyepatch', 'bandana', 'none'],
+  ['aviator', 4, 'aviator', 'none', 'aviator-scarf', 'none'], ['wizard', 5, 'wizard', 'none', 'wizard-cape', 'none'],
+  ['royal', 6, 'crown', 'none', 'royal-cape', 'none'], ['winter', 7, 'beanie', 'none', 'scarf', 'none'],
+  ['dj', 8, 'headphones', 'visor', 'cyber-collar', 'none'], ['cowboy', 9, 'cowboy', 'none', 'cowboy-bandana', 'sheriff'],
+  ['aristocrat', 10, 'top', 'monocle', 'ascot', 'none'],
+].map(([id, body, hat, glasses, neck, badge]) => Object.freeze({ id, body: BLOB_COLORS[body], hat, glasses, neck, badge })));
 const pick = (list, value, base) => list.includes(value) ? value : list.includes(base) ? base : list[0];
 
 const object = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -39,6 +50,7 @@ export function sanitizeProfile(profile = {}, fallback = {}) {
     token: validToken(value.token) ? value.token : validToken(base.token) ? base.token : TOKEN_OPTIONS[0].id,
     color: validColor(value.color) ? value.color.toLowerCase() : validColor(base.color) ? base.color.toLowerCase() : PLAYER_COLORS[0],
     finish: pick(FINISHES, value.finish, base.finish), body: pick(BLOB_COLORS, value.body, base.body),
-    hat: pick(HATS, value.hat, base.hat), glasses: pick(GLASSES, value.glasses, base.glasses), neck: pick(NECKWEAR, value.neck, base.neck),
+    hat: pick(HATS, value.hat, base.hat), glasses: pick(GLASSES, value.glasses, base.glasses), neck: pick(NECKWEAR, value.neck, base.neck ?? 'bowtie'),
+    badge: pick(BADGES, value.badge, base.badge),
   };
 }

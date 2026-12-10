@@ -1,6 +1,6 @@
-import { BOARD, GROUPS, OWNABLE_TYPES, CARDS, CARD_BY_ID, cardText } from './board.js?v=20261209-3';
-import { DEFAULT_RULES, normalizeRules } from './rules.js?v=20261209-3';
-import { PLAYER_COLORS, TOKEN_OPTIONS, sanitizeProfile } from './cosmetics.js?v=20261209-3';
+import { BOARD, GROUPS, OWNABLE_TYPES, CARDS, CARD_BY_ID, cardText } from './board.js?v=20261210-1';
+import { DEFAULT_RULES, normalizeRules } from './rules.js?v=20261210-1';
+import { PLAYER_COLORS, TOKEN_OPTIONS, sanitizeProfile } from './cosmetics.js?v=20261210-1';
 
 export const STATE_VERSION = 2;
 const check = (condition,message) => { if (!condition) throw new Error(message); };

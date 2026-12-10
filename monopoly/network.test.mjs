@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { RoomSession } from './network.js';
 import { DEFAULT_RULES, RULE_PRESETS } from './rules.js';
-import { PLAYER_COLORS, TOKEN_OPTIONS, sanitizeProfile, BLOB_COLORS } from './cosmetics.js';
+import { PLAYER_COLORS, TOKEN_OPTIONS, sanitizeProfile, BLOB_COLORS, BLOB_PRESETS } from './cosmetics.js';
 import { getIceConfig } from './ice-config.js';
 
 // A deterministic transport double exercises the actual RoomSession and engine.
@@ -245,17 +245,21 @@ test('profiles sanitize to the fixed choices, propagate, and remain bound to the
   assert.equal(host.value.players[1].color, PLAYER_COLORS[3]);
   await assert.rejects(guest.value._request('profile', { profile: [] }), /valid player profile/);
   assert.deepEqual(guest.value.state, host.value.state);
-  assert.deepEqual(Object.keys(sanitizeProfile({ id: 'spoof', cash: 9999 })), ['name', 'token', 'color', 'finish', 'body', 'hat', 'glasses', 'neck']);
+  assert.deepEqual(Object.keys(sanitizeProfile({ id: 'spoof', cash: 9999 })), ['name', 'token', 'color', 'finish', 'body', 'hat', 'glasses', 'neck', 'badge']);
   assert.equal(sanitizeProfile({ finish: 'gold' }).finish, 'gold');
   assert.equal(sanitizeProfile({ finish: 'chrome' }).finish, 'pewter');
-  const look = sanitizeProfile({ body: BLOB_COLORS[3], hat: 'fez', glasses: 'monocle', neck: 'scarf' });
-  assert.deepEqual([look.body, look.hat, look.glasses, look.neck], [BLOB_COLORS[3], 'fez', 'monocle', 'scarf']);
-  const odd = sanitizeProfile({ body: '#000000', hat: '<b>', glasses: 1, neck: null });
-  assert.deepEqual([odd.body, odd.hat, odd.glasses, odd.neck], [BLOB_COLORS[0], 'none', 'none', 'none']);
+  const look = sanitizeProfile({ body: BLOB_COLORS[3], hat: 'wizard', glasses: 'eyepatch', neck: 'royal-cape', badge: 'sheriff' });
+  assert.deepEqual([look.body, look.hat, look.glasses, look.neck, look.badge], [BLOB_COLORS[3], 'wizard', 'eyepatch', 'royal-cape', 'sheriff']);
+  const odd = sanitizeProfile({ body: '#000000', hat: '<b>', glasses: 1, neck: null, badge: {} });
+  assert.deepEqual([odd.body, odd.hat, odd.glasses, odd.neck, odd.badge], [BLOB_COLORS[0], 'none', 'none', 'bowtie', 'none']);
+  // Looks saved before the framework's pieces fall back to the defaults.
+  const old = sanitizeProfile({ hat: 'fez', glasses: 'sun', neck: 'formal' });
+  assert.deepEqual([old.hat, old.glasses, old.neck], ['none', 'none', 'bowtie']);
+  for (const preset of BLOB_PRESETS) assert.deepEqual(sanitizeProfile(preset).hat, preset.hat);
   // The whole look travels through the room roster, not just the piece and colour.
-  await guest.value.updateProfile({ hat: 'crown', glasses: 'sun', finish: 'gold' });
+  await guest.value.updateProfile({ hat: 'crown', glasses: 'visor', badge: 'medallion', finish: 'gold' });
   await flush();
-  assert.deepEqual([host.value.players[1].hat, host.value.players[1].glasses, host.value.players[1].finish], ['crown', 'sun', 'gold']);
+  assert.deepEqual([host.value.players[1].hat, host.value.players[1].glasses, host.value.players[1].badge, host.value.players[1].finish], ['crown', 'visor', 'medallion', 'gold']);
   assert.equal(host.value.players[1].token, 'tulip');
 });
 

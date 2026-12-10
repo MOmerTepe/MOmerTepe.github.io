@@ -5,8 +5,9 @@ import * as THREE from 'three/webgpu';
 import { pass, mrt, normalView, screenUV, builtinAOContext } from 'three/tsl';
 import { ao } from './vendor/addons/GTAONode.js';
 import { bloom } from './vendor/addons/BloomNode.js';
-import { BOARD, GROUPS, cardText } from './board.js?v=20261209-3';
-import { eventTimeline } from './graphics.js?v=20261209-3';
+import { BOARD, GROUPS, cardText } from './board.js?v=20261210-1';
+import { eventTimeline } from './graphics.js?v=20261210-1';
+import { BLOB_COLORS, HATS, GLASSES, NECKWEAR, BADGES } from './cosmetics.js?v=20261210-1';
 
 const PI = Math.PI, W = 12.2, HALF = W / 2, CORNER = 1.6, TOP = .1, DIE = .42, EDGE = HALF - CORNER / 2;
 const CARD = { w: 1.9, h: 1.2, t: .008 }, NOTE = { w: .86, h: .43 }, DEED = { w: .56, h: .8 };
@@ -36,29 +37,18 @@ const TABLES = { stone: 'walnut', bosphorus: 'felt', terracotta: 'oak' };
 const MOODS = {
   neutral: { mouth: 'line' },
   happy: { eye: 'arc', mouth: 'smile', bounce: .22 },
-  laugh: { eye: 'arc', mouth: 'open', mouthSize: [1.25, 1.1], bounce: .32, arms: { right: [-.55, 1.7, 1.65], left: [.55, 1.7, 1.65], wiggle: .08 } },
-  surprised: { size: 1.3, open: 1.15, brow: [.12, 0], mouth: 'open', mouthSize: [.55, .9], bounce: .12, arms: { right: [-1.05, 3.2, 1.3], left: [1.05, 3.2, 1.3] } },
+  laugh: { eye: 'arc', mouth: 'open', mouthSize: [1.4, 1.3], bounce: .32, arms: { right: [-.55, 1.9, 1.5], left: [.55, 1.9, 1.5], wiggle: .08 } },
+  surprised: { size: 1.3, open: 1.15, brow: [.12, 0], mouth: 'open', bounce: .12, arms: { right: [-1.05, 3.35, 1], left: [1.05, 3.35, 1] } },
   sad: { size: .9, open: .75, brow: [0, .35], mouth: 'frown', slump: .14 },
-  angry: { size: .95, open: .8, brow: [-.04, -.45], mouth: 'frown', mouthSize: [1, .7], shake: true, arms: { right: [-.85, 1.2, 1.8], left: [.85, 1.2, 1.8], wiggle: .1 } },
-  think: { brow: [.1, .15], mouth: 'line', mouthSize: [.6, 1], tilt: .06, arms: { right: [-.3, 2.98, 1.7] } },
+  angry: { size: .95, open: .8, brow: [-.04, -.45], mouth: 'frown', mouthSize: [1, .7], shake: true, arms: { right: [-.85, 1.5, 1.7], left: [.85, 1.5, 1.7], wiggle: .1 } },
+  think: { brow: [.1, .15], mouth: 'smirk', tilt: .06, arms: { right: [-.3, 3.05, 1.45] } },
   wave: { eye: 'arc', mouth: 'smile', arms: { right: [-1.85, 4.3, .9], wiggle: .3 } },
 };
 // Where a seated blob sits, and where the seat camera puts your eyes (inside your own blob's head), in station coordinates.
 const SEAT_BACK = -3.3, SEAT_EYE = new THREE.Vector3(0, 4.3, -3.4), LOOK = { yaw: 0, pitch: -.47, fov: 58 };
-// A blob is a soft belly below and a domed head above, in seat coordinates (y = 0 is the tabletop).
-const BLOB = { top: 4.7, crown: 3.2, radius: 1.45, eyeY: 3.66, eyeX: .56, mouthY: 3.34 };
-function blobRadius(y) {
-  if (y >= BLOB.crown) return BLOB.radius * Math.sqrt(Math.max(0, 1 - ((y - BLOB.crown) / (BLOB.top - BLOB.crown)) ** 2));
-  return BLOB.radius + .14 * Math.sin(clamp((BLOB.crown - y) / BLOB.crown, 0, 1) * PI);
-}
-function blobProfile() {
-  const points = [[0, -.6]];
-  for (let i = 0; i <= 14; i++) { const y = -.6 + (BLOB.crown + .6) * i / 14; points.push([blobRadius(y), y]); }
-  for (let i = 1; i <= 16; i++) { const a = i / 16 * PI / 2; points.push([BLOB.radius * Math.cos(a), BLOB.crown + (BLOB.top - BLOB.crown) * Math.sin(a)]); }
-  return points;
-}
-// A point on the front of the blob at (x, y), pushed out from the surface by out.
-const onBlob = (x, y, out = 0) => [x, y, Math.sqrt(Math.max(0, blobRadius(y) ** 2 - x * x)) + out];
+// The character kit: the Blob Character Framework exported from Blender by tools/export_blob_kit.py. Its units are
+// metres on a 1.56 tall blob with its feet at 0; at the table it stands on the tabletop, scale times bigger.
+const KIT = { url: new URL('./assets/blob-kit.glb?v=20261210-1', import.meta.url).href, scale: 3, eyeY: 3.65 };
 const easeInOut = value => value < .5 ? 4 * value ** 3 : 1 - (-2 * value + 2) ** 3 / 2;
 
 function pointAt(index) {
@@ -509,6 +499,7 @@ export class BoardScene {
     this.makeDice();
     this.bindControls();
     this.blinker = setInterval(() => this.blink(), 1400);
+    this.loadKit().catch(error => console.warn('The blob characters could not be loaded.', error));
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(this.container);
     this.ready = true;
@@ -1077,120 +1068,93 @@ export class BoardScene {
     return items;
   }
 
-  // A soft clay blob in the player's chosen colour: dot eyes, a little mouth, stretchy arms, and whatever they
-  // put on. The head group is the whole blob, so turning it to look around only moves the face.
-  characterModel(player) {
-    const group = new THREE.Group(), body = new THREE.Group(), head = new THREE.Group();
-    group.add(body); body.add(head);
-    const clay = this.physical(player.body || '#b4a3e3', { roughness: .64, sheen: .55, sheenRoughness: .45, sheenColor: '#ffffff' });
-    const ink = this.standard('#1d1a29', { roughness: .22 });
-    this.lathe(head, blobProfile(), clay, [0, 0, 0], 56);
-    const eyes = [-1, 1].map(side => {
-      const eye = new THREE.Group(); eye.position.set(...onBlob(side * BLOB.eyeX, BLOB.eyeY, -.03)); eye.rotation.set(-.2, Math.atan2(side * BLOB.eyeX, eye.position.z), 0); eye.userData.open = 1; head.add(eye);
-      this.sphere(eye, .15, ink, [0, 0, 0], [1, 1.2, .5]);
-      return eye;
+  // Fetch the character kit once and keep its parts by name: Blob_Body, Blob_Eye_L/R, Blob_Mouth, Blob_Hand_L/R,
+  // and accessories as 'Hat:1', 'Eye:3', 'Neck:11', 'Chest:2' (the framework's slot numbers, which the cosmetics lists follow).
+  async loadKit() {
+    const { GLTFLoader } = await import('./vendor/addons/GLTFLoader.js');
+    const gltf = await new GLTFLoader().loadAsync(KIT.url);
+    if (this.destroyed) return;
+    // Plain standard materials: the export's sheen, clearcoat and transmission layers cost a lot and barely show at this size.
+    const swaps = new Map();
+    gltf.scene.traverse(node => {
+      if (!node.isMesh) return;
+      node.castShadow = true;
+      const before = node.material;
+      // See-through lenses hide the eyes behind them in this pipeline, so glasses keep only their frames.
+      if (before.name === 'Mat_Clear_Glass') { node.visible = false; return; }
+      if (!swaps.has(before)) swaps.set(before, before.name === 'Mat_Cyber_Visor_Magenta'
+        ? new THREE.MeshStandardMaterial({ name: before.name, color: '#d4268c', roughness: .12, metalness: .3 })
+        : new THREE.MeshStandardMaterial({ name: before.name, color: before.color, map: before.map, roughness: before.roughness, metalness: before.metalness, emissive: before.emissive, emissiveIntensity: before.emissiveIntensity }));
+      node.material = swaps.get(before);
     });
-    // Closed, smiling eyes for happy faces.
-    const arcs = [-1, 1].map(side => { const arc = this.shape(head, 'TorusGeometry', [.13, .038, 8, 20, PI], ink, onBlob(side * BLOB.eyeX, BLOB.eyeY - .05, .01)); arc.rotation.y = Math.atan2(side * BLOB.eyeX, arc.position.z); return arc; });
-    const brows = [-1, 1].map(side => { const brow = this.rbox(head, [.26, .06, .06], ink, onBlob(side * BLOB.eyeX, BLOB.eyeY + .26, .01), .03); brow.userData.side = side; brow.rotation.y = Math.atan2(side * BLOB.eyeX, brow.position.z); return brow; });
-    const mouth = new THREE.Group(); mouth.position.set(...onBlob(0, BLOB.mouthY, 0)); mouth.rotation.x = -.06; head.add(mouth);
-    const line = this.rbox(mouth, [.36, .12, .08], ink, [0, 0, 0], .055);
-    const smile = this.shape(mouth, 'TorusGeometry', [.2, .045, 10, 28, PI], ink, [0, .1, 0]); smile.rotation.z = PI;
-    const frown = this.shape(mouth, 'TorusGeometry', [.18, .045, 10, 28, PI], ink, [0, -.1, 0]);
-    const open = this.sphere(mouth, .19, ink, [0, 0, -.02], [1, .8, .45]);
-    this.dressUp(head, player);
-    // Arms run from a shoulder on the blob to a hand that moves freely; poseArms stretches them every frame.
+    for (const material of swaps.keys()) material.dispose();
+    const parts = {};
+    for (const node of gltf.scene.children) {
+      const piece = node.name.match(/^Acc_([A-Za-z]+)_(\d+)_/);
+      parts[piece ? `${piece[1]}:${Number(piece[2])}` : node.name] = node;
+    }
+    this.kit = parts;
+    for (const station of this.stations.values()) station.characterKey = null;
+    if (this.ready && !this.failed) { this.syncAll(); this.requestFrame(); }
+  }
+  // A clay blob from the Blob Character Framework in the player's colour, wearing their pieces, with stretchy arms
+  // ending in the framework's hands. The head group is the whole blob, so turning it to look around turns the face.
+  characterModel(player) {
+    const kit = this.kit, group = new THREE.Group(), body = new THREE.Group(), head = new THREE.Group();
+    group.add(body); body.add(head);
+    const clay = this.physical(player.body || BLOB_COLORS[0], { roughness: .58, sheen: .5, sheenRoughness: .45, sheenColor: '#ffffff' });
+    const ink = this.standard('#1d1a29', { roughness: .22 });
+    const look = new THREE.Group(); look.scale.setScalar(KIT.scale); head.add(look);
+    const take = (name, parent = look) => { const node = kit[name]?.clone(); if (node) parent.add(node); return node; };
+    take('Blob_Body').material = clay;
+    // Eyes and mouth sit in pivots of their own so they can blink and stretch in place.
+    const pivot = name => {
+      const node = take(name), wrap = new THREE.Group();
+      wrap.position.copy(node.position); wrap.quaternion.copy(node.quaternion); node.position.set(0, 0, 0); node.quaternion.identity();
+      wrap.add(node); look.add(wrap); node.material = ink;
+      return wrap;
+    };
+    const eyes = ['Blob_Eye_R', 'Blob_Eye_L'].map(pivot);
+    const mouth = pivot('Blob_Mouth'), lips = mouth.children[0];
+    // Closed, smiling eyes and brows, laid over the framework's face.
+    const spots = eyes.map(eye => { eye.userData.open = 1; return eye.position.clone().multiplyScalar(KIT.scale); });
+    const arcs = spots.map(at => { const arc = this.shape(head, 'TorusGeometry', [.12, .036, 8, 20, PI], ink, [at.x, at.y - .04, at.z + .03]); arc.rotation.y = Math.atan2(at.x, at.z); return arc; });
+    const brows = spots.map(at => {
+      const brow = this.rbox(head, [.24, .055, .055], ink, [at.x, at.y + .24, at.z - .03], .027);
+      Object.assign(brow.userData, { side: Math.sign(at.x), y: at.y + .24 }); brow.rotation.y = Math.atan2(at.x, at.z);
+      return brow;
+    });
+    const collar = this.standard('#' + new THREE.Color(player.body || BLOB_COLORS[0]).lerp(new THREE.Color('#ffffff'), .62).getHexString(), { roughness: .56 });
+    const recolor = { Mat_Bowtie_Purple: this.standard(player.color || '#7d6aa0', { roughness: .48 }), Mat_Collar_Match: collar };
+    for (const [slot, list, id] of [['Hat', HATS, player.hat], ['Eye', GLASSES, player.glasses], ['Neck', NECKWEAR, player.neck], ['Chest', BADGES, player.badge]]) {
+      take(`${slot}:${list.indexOf(id)}`)?.traverse(mesh => { if (mesh.isMesh) mesh.material = recolor[mesh.material.name] ?? mesh.material; });
+    }
+    // Arms run from a shoulder to a hand that moves freely; poseArms stretches them every frame. The hand's palm sits on
+    // the arm's end point, its fingers carrying on along the arm.
     const arms = [-1, 1].map(side => {
-      const shoulder = new THREE.Object3D(); shoulder.position.set(-side * 1.25, 2.2, .2); head.add(shoulder);
-      const limb = this.mesh(group, this.geometry('limb', () => new THREE.CylinderGeometry(.14, .17, 1, 18, 1, true)), clay);
+      const shoulder = new THREE.Object3D(); shoulder.position.set(-side * 1.12, 2.5, .05); head.add(shoulder);
+      const limb = this.mesh(group, this.geometry('kitLimb', () => new THREE.CylinderGeometry(.25, .32, 1, 20, 1, true)), clay);
       const hand = new THREE.Group(); group.add(hand);
-      this.sphere(hand, .3, clay, [0, 0, 0], [1, 1.1, .82]);
-      this.sphere(hand, .12, clay, [side * .22, .06, .06], [1, 1.3, 1]);
-      const rest = new THREE.Vector3(-side * 1.05, .3, 1.55);
+      const palm = take(side > 0 ? 'Blob_Hand_R' : 'Blob_Hand_L', hand); palm.material = clay; palm.scale.setScalar(KIT.scale); palm.position.y = -.38;
+      const rest = new THREE.Vector3(-side * 1.45, 1.05, .3);
       return { side, shoulder, limb, hand, rest, pos: rest.clone(), claim: null };
     });
-    return { group, body, head, eyes, arcs, brows, mouths: { line, smile, frown, open }, arms, mood: 'neutral', base: 'neutral', timer: 0, tag: null };
+    const top = new THREE.Box3().setFromObject(look).max.y; // hats included: speech bubbles float above
+    return { group, body, head, eyes, arcs, brows, mouth, lips, arms, top, mood: 'neutral', base: 'neutral', timer: 0, tag: null };
   }
-  // Hats, glasses and neckwear. Anything coloured takes the player's own colour.
-  dressUp(head, player) {
-    const accent = this.standard(player.color || '#7d6aa0', { roughness: .5 }), dark = this.standard('#2b2730', { roughness: .6 });
-    const white = this.standard('#f6f3ec', { roughness: .6, side: THREE.DoubleSide }), ink = this.standard('#1d1a29', { roughness: .22 });
-    const gold = this.physical('#d9b45e', { metalness: 1, roughness: .26, side: THREE.DoubleSide });
-    const ring = (radius, tube, material, y) => { const mesh = this.shape(head, 'TorusGeometry', [radius, tube, 12, 48], material, [0, y, 0]); mesh.rotation.x = PI / 2; return mesh; };
-    const rests = r => BLOB.crown + (BLOB.top - BLOB.crown) * Math.sqrt(Math.max(0, 1 - (r / BLOB.radius) ** 2)); // where the dome is r wide
-    const shell = cut => { const mesh = this.mesh(head, this.geometry('shell' + cut, () => new THREE.SphereGeometry(1, 48, 20, 0, PI * 2, 0, cut)), accent, [0, BLOB.crown, 0]); mesh.scale.set(BLOB.radius * 1.04, (BLOB.top - BLOB.crown) * 1.035, BLOB.radius * 1.04); return BLOB.crown + (BLOB.top - BLOB.crown) * 1.035 * Math.cos(cut); };
-    switch (player.hat) {
-      case 'fez': {
-        const fez = this.cylinder(head, [.5, .7, .78, 40], accent, [0, rests(.7) + .36, 0]); fez.rotation.z = -.08;
-        this.cylinder(fez, [.018, .018, .55, 8], ink, [.24, .255, 0]).rotation.z = 1.06;
-        this.cylinder(fez, [.07, .05, .2, 12], ink, [.5, .03, 0]);
-        break;
-      }
-      case 'top': { const y = rests(.78); this.cylinder(head, [.74, .78, 1, 40], dark, [0, y + .46, 0]); this.cylinder(head, [.8, .8, .18, 40], accent, [0, y + .1, 0]); this.cylinder(head, [1.12, 1.12, .05, 48], dark, [0, y - .02, 0]); break; }
-      case 'bowler': { const y = rests(.8); this.mesh(head, this.geometry('bowlerDome', () => new THREE.SphereGeometry(.8, 40, 16, 0, PI * 2, 0, PI / 2)), dark, [0, y - .02, 0]).scale.y = .95; this.cylinder(head, [.815, .815, .14, 40], accent, [0, y + .06, 0]); ring(.98, .07, dark, y - .01); break; }
-      case 'beanie': { const rim = shell(.98); ring(1.15, .11, accent, rim + .02); this.sphere(head, .25, white, [0, BLOB.top + .2, 0]); break; }
-      case 'cap': {
-        const rim = shell(.9); this.sphere(head, .07, accent, [0, BLOB.top + .05, 0]);
-        const visor = this.mesh(head, this.geometry('visor', () => new THREE.CylinderGeometry(.72, .72, .05, 32, 1, false, -PI / 2, PI)), accent, [0, rim - .02, .78]); visor.rotation.x = .12;
-        break;
-      }
-      case 'beret': { this.sphere(head, 1.06, accent, [.12, BLOB.top - .12, 0], [1, .3, 1]).rotation.z = -.2; this.cylinder(head, [.03, .03, .14, 8], accent, [.06, BLOB.top + .17, 0]); break; }
-      case 'party': { const cone = this.shape(head, 'ConeGeometry', [.42, 1.05, 32], accent, [.1, BLOB.top + .38, 0]); cone.rotation.z = -.14; this.sphere(cone, .12, white, [0, .55, 0]); break; }
-      case 'crown': {
-        const y = rests(.62); this.cylinder(head, [.62, .6, .3, 40, 1, true], gold, [0, y + .12, 0]);
-        for (let i = 0; i < 6; i++) { const a = i / 6 * PI * 2; this.shape(head, 'ConeGeometry', [.1, .26, 12], gold, [Math.sin(a) * .6, y + .39, Math.cos(a) * .6]); this.sphere(head, .055, accent, [Math.sin(a) * .63, y + .1, Math.cos(a) * .63]); }
-        break;
-      }
-    }
-    // Glasses sit just in front of the eyes, on a plane across the face.
-    const plane = onBlob(0, BLOB.eyeY)[2] + .08, style = player.glasses;
-    if (['round', 'square', 'sun', 'thick'].includes(style)) {
-      const square = style === 'square' || style === 'thick', rim = square ? .27 : .22, half = square ? .19 : .22;
-      const frame = style === 'round' ? gold : style === 'square' ? dark : ink;
-      for (const side of [-1, 1]) {
-        const ringMesh = this.shape(head, 'TorusGeometry', [rim, style === 'thick' ? .065 : .032, 10, square ? 4 : 36], frame, [side * BLOB.eyeX, BLOB.eyeY, plane]);
-        ringMesh.rotation.set(0, side * .12, square ? PI / 4 : 0);
-        if (style === 'sun') this.shape(head, 'CircleGeometry', [rim, 32], this.physical('#141218', { roughness: .08, clearcoat: 1 }), [side * BLOB.eyeX, BLOB.eyeY, plane - .01]).rotation.y = side * .12;
-      }
-      this.cylinder(head, [.025, .025, 2 * (BLOB.eyeX - half) + .04, 8], frame, [0, BLOB.eyeY + .04, plane + .01]).rotation.z = PI / 2;
-    } else if (style === 'monocle') {
-      this.shape(head, 'TorusGeometry', [.22, .03, 10, 36], gold, [BLOB.eyeX, BLOB.eyeY, plane]).rotation.y = .12;
-      this.cylinder(head, [.012, .012, .87, 6], gold, [BLOB.eyeX + .21, BLOB.eyeY - .63, plane - .12]).rotation.z = .16;
-    }
-    // Neckwear sits on the chest, just under the mouth.
-    const chest = (y, out) => onBlob(0, y, out);
-    const bowtie = (y, out = .1) => {
-      const knot = new THREE.Group(); knot.position.set(...chest(y, out)); head.add(knot);
-      for (const side of [-1, 1]) this.sphere(knot, .3, accent, [side * .3, 0, 0], [1.1, .78, .5]).rotation.z = side * .18;
-      this.sphere(knot, .13, accent, [0, 0, .06], [1, 1.05, .7]);
-    };
-    const collar = () => this.cylinder(head, [blobRadius(2.98) + .04, blobRadius(2.68) + .04, .32, 48, 1, true], white, [0, 2.84, 0]);
-    switch (player.neck) {
-      case 'bowtie': bowtie(2.8, .08); break;
-      case 'formal': {
-        collar();
-        const vee = this.mesh(head, this.geometry('shirtVee', () => { const shape = new THREE.Shape(); shape.moveTo(-.42, 0); shape.lineTo(.42, 0); shape.lineTo(0, -.58); shape.closePath(); return new THREE.ShapeGeometry(shape); }), white, chest(2.72, .015), false);
-        vee.rotation.x = -.04;
-        bowtie(2.62);
-        break;
-      }
-      case 'tie': {
-        collar();
-        this.sphere(head, .13, accent, chest(2.6, .06), [1.1, 1, .7]);
-        const blade = this.mesh(head, this.geometry('tieBlade', () => new THREE.CylinderGeometry(.12, .19, 1, 4, 1, false, PI / 4)), accent, chest(2.05, .05)); blade.scale.z = .28; blade.rotation.x = -.06;
-        const tip = this.mesh(head, this.geometry('tieTip', () => new THREE.ConeGeometry(.19, .22, 4, 1, false, PI / 4)), accent, chest(1.44, .07)); tip.scale.z = .28; tip.rotation.x = PI;
-        break;
-      }
-      case 'scarf': {
-        ring(blobRadius(2.92) + .02, .14, accent, 2.92).scale.z = .75;
-        this.rbox(head, [.36, .9, .12], accent, [.42, 2.38, onBlob(.42, 2.38, .17)[2]], .05).rotation.set(-.05, 0, .1);
-        this.rbox(head, [.34, .7, .12], accent, [.08, 2.48, onBlob(.08, 2.48, .2)[2]], .05).rotation.set(-.05, 0, -.08);
-        break;
-      }
-    }
+  // The framework's mouth shapes: Smile, Surprised (an "o") and Smirk; a frown is the smile turned down.
+  mouthShape(character, shape, width = 1, height = 1) {
+    const weights = character.lips.morphTargetInfluences, index = character.lips.morphTargetDictionary;
+    weights.fill(0);
+    if (shape === 'smile') weights[index.Smile] = 1;
+    else if (shape === 'frown') weights[index.Smile] = -.8;
+    else if (shape === 'open') weights[index.Surprised] = 1;
+    else if (shape === 'smirk') weights[index.Smirk] = 1;
+    character.mouth.scale.set(width, height, 1);
   }
   setCharacter(station, player) {
-    const key = [player.body, player.color, player.hat, player.glasses, player.neck].join();
+    if (!this.kit) return null;
+    const key = [player.body, player.color, player.hat, player.glasses, player.neck, player.badge].join();
     let character = this.characters.get(player.id);
     if (station.characterKey !== key || !character || character.group.parent !== station.seat) {
       station.characterKey = key; this.clearGroup(station.seat);
@@ -1207,8 +1171,8 @@ export class BoardScene {
     character.mood = mood;
     character.eyes.forEach(eye => { eye.visible = !arc; eye.userData.open = (face.open ?? 1) * size; eye.scale.set(size, eye.userData.open, 1); });
     character.arcs.forEach(mesh => { mesh.visible = arc; });
-    character.brows.forEach(brow => { brow.visible = Boolean(face.brow); if (face.brow) { brow.position.y = BLOB.eyeY + .26 + face.brow[0]; brow.rotation.z = -brow.userData.side * face.brow[1]; } });
-    for (const [name, mesh] of Object.entries(character.mouths)) { mesh.visible = name === face.mouth; mesh.scale.set(face.mouthSize?.[0] ?? 1, face.mouthSize?.[1] ?? 1, 1); }
+    character.brows.forEach(brow => { brow.visible = Boolean(face.brow); if (face.brow) { brow.position.y = brow.userData.y + face.brow[0]; brow.rotation.z = -brow.userData.side * face.brow[1]; } });
+    this.mouthShape(character, face.mouth, face.mouthSize?.[0] ?? 1, face.mouthSize?.[1] ?? 1);
     character.head.rotation.z = face.tilt || 0;
     character.body.rotation.x = (face.slump || 0) + (character.base === 'sad' && mood === 'sad' ? .06 : 0);
   }
@@ -1293,13 +1257,13 @@ export class BoardScene {
     if (character.bubble) { character.bubble.removeFromParent(); character.bubble.material.map.dispose(); character.bubble.material.dispose(); }
     const map = toTexture(bubbleCanvas(text));
     const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, toneMapped: false }));
-    bubble.position.set(0, 5.35, .5); bubble.renderOrder = 20; bubble.userData.ownMaterial = bubble.userData.ownMap = true;
+    bubble.position.set(0, character.top + 1.1, .5); bubble.renderOrder = 20; bubble.userData.ownMaterial = bubble.userData.ownMap = true;
     character.group.add(bubble); character.bubble = bubble;
     this.schedule(0, duration, {
       tick: (progress, elapsed) => {
         const pop = Math.min(1, elapsed / 160), fade = progress > .92 ? (1 - progress) / .08 : 1;
         bubble.scale.set(4 * pop, 2 * pop, 1); bubble.material.opacity = fade;
-        if (talk && character.bubble === bubble && progress < .9) { for (const [name, mesh] of Object.entries(character.mouths)) mesh.visible = name === 'open'; character.mouths.open.scale.set(.85, .25 + Math.abs(Math.sin(elapsed / 75)) * .95, 1); }
+        if (talk && character.bubble === bubble && progress < .9) this.mouthShape(character, 'open', 1, .3 + Math.abs(Math.sin(elapsed / 75)) * .85);
       },
       finish: () => { bubble.removeFromParent(); map.dispose(); bubble.material.dispose(); if (character.bubble === bubble) { character.bubble = null; this.applyMood(character, character.mood); } },
     }, true);
@@ -1833,7 +1797,7 @@ export class BoardScene {
       const station = this.stations.get(id);
       if (!station || id === own) continue;
       const head = character.head.getWorldPosition(headAt), dx = this.focusTarget.x - head.x, dz = this.focusTarget.z - head.z;
-      head.y += BLOB.eyeY;
+      head.y += KIT.eyeY;
       let yaw = Math.atan2(dx, dz) - station.group.rotation.y;
       yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
       const want = { y: clamp(yaw, -.7, .7), x: clamp(Math.atan2(head.y - this.focusTarget.y, Math.hypot(dx, dz)) * .25, 0, .1) };

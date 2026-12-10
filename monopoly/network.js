@@ -1,7 +1,7 @@
-import { createGame, applyAction } from './engine.js?v=20261209-3';
-import { DEFAULT_RULES, normalizeRules } from './rules.js?v=20261209-3';
-import { PLAYER_COLORS, sanitizeProfile } from './cosmetics.js?v=20261209-3';
-import { getIceConfig } from './ice-config.js?v=20261209-3';
+import { createGame, applyAction } from './engine.js?v=20261210-1';
+import { DEFAULT_RULES, normalizeRules } from './rules.js?v=20261210-1';
+import { PLAYER_COLORS, sanitizeProfile } from './cosmetics.js?v=20261210-1';
+import { getIceConfig } from './ice-config.js?v=20261210-1';
 
 // The page stays entirely static. PeerJS supplies signaling and WebRTC transport;
 // the room creator's browser is the only authority allowed to change game state.
