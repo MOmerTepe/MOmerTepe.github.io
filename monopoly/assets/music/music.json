@@ -1,0 +1,146 @@
+[
+ {
+  "id": "gymnopedie-1",
+  "title": "Gymnopédie No. 1",
+  "composer": "Erik Satie",
+  "by": "Robin Alciatore",
+  "licence": "Public domain",
+  "category": "classical",
+  "seconds": 184
+ },
+ {
+  "id": "gnossienne-1",
+  "title": "Gnossienne No. 1",
+  "composer": "Erik Satie",
+  "by": "Luis Kolodin",
+  "licence": "CC BY-SA 4.0",
+  "category": "classical",
+  "seconds": 203,
+  "credit": true,
+  "page": "https://imslp.org/wiki/Gnossiennes_(Satie,_Erik)",
+  "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+ },
+ {
+  "id": "nocturne-op9-2",
+  "title": "Nocturne Op. 9 No. 2",
+  "composer": "Frédéric Chopin",
+  "by": "Frank Lévy (Musopen)",
+  "licence": "Public domain",
+  "category": "classical",
+  "seconds": 271
+ },
+ {
+  "id": "nocturne-op15-2",
+  "title": "Nocturne Op. 15 No. 2",
+  "composer": "Frédéric Chopin",
+  "by": "Musopen",
+  "licence": "CC0",
+  "category": "classical",
+  "seconds": 244
+ },
+ {
+  "id": "anitras-dance",
+  "title": "Anitra's Dance",
+  "composer": "Edvard Grieg",
+  "by": "Musopen Symphony Orchestra",
+  "licence": "Public domain",
+  "category": "classical",
+  "seconds": 240
+ },
+ {
+  "id": "clair-de-lune",
+  "title": "Clair de lune",
+  "composer": "Claude Debussy",
+  "by": "Laurens Goedhart",
+  "licence": "CC BY 3.0",
+  "category": "classical",
+  "seconds": 304,
+  "credit": true,
+  "page": "https://commons.wikimedia.org/wiki/File:Clair_de_lune_(Claude_Debussy)_Suite_bergamasque.ogg",
+  "licenceUrl": "https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "maple-leaf-rag",
+  "title": "Maple Leaf Rag",
+  "composer": "Scott Joplin",
+  "by": "Scott Joplin (piano roll, 1916)",
+  "licence": "Public domain",
+  "category": "ragtime",
+  "seconds": 131
+ },
+ {
+  "id": "the-entertainer",
+  "title": "The Entertainer",
+  "composer": "Scott Joplin",
+  "by": "James Brigham",
+  "licence": "CC0",
+  "category": "ragtime",
+  "seconds": 306
+ },
+ {
+  "id": "sunflower-slow-drag",
+  "title": "Sunflower Slow Drag",
+  "composer": "Scott Joplin",
+  "by": "U.S. Marine Band",
+  "licence": "Public domain (U.S. Government work)",
+  "category": "ragtime",
+  "seconds": 199
+ },
+ {
+  "id": "hamidiye-marsi",
+  "title": "Hamidiye Marşı",
+  "composer": "Necip Paşa",
+  "by": "Odeon Saz Heyeti (1908–1912)",
+  "licence": "Public domain (recorded before 1926)",
+  "category": "marches",
+  "seconds": 174
+ },
+ {
+  "id": "resadiye-marsi",
+  "title": "Reşadiye Marşı",
+  "composer": "Italo Selvelli",
+  "by": "Odeon Orchestra (1910)",
+  "licence": "Public domain (recorded before 1926)",
+  "category": "marches",
+  "seconds": 178
+ },
+ {
+  "id": "mebusan-marsi",
+  "title": "Mebusan Marşı",
+  "composer": "Mehmed Zâti",
+  "by": "Mızıka-yı Hümâyun (1909)",
+  "licence": "Public domain (recorded before 1926)",
+  "category": "marches",
+  "seconds": 200
+ },
+ {
+  "id": "plevne-marsi",
+  "title": "Plevne Marşı",
+  "composer": "Traditional",
+  "by": "Hafız Yaşar Bey (1910)",
+  "licence": "Public domain (recorded before 1926)",
+  "category": "marches",
+  "seconds": 191
+ },
+ {
+  "id": "sivastopol",
+  "title": "Sivastopol Önünde Yatar Gemiler",
+  "composer": "Traditional",
+  "by": "Hafız Yaşar Bey (1910)",
+  "licence": "Public domain (recorded before 1926)",
+  "category": "songs",
+  "seconds": 193
+ },
+ {
+  "id": "uskudara-gider-iken",
+  "title": "Üsküdar'a Gider İken",
+  "composer": "Traditional",
+  "by": "Turku: Nomads of the Silk Road",
+  "licence": "CC BY 4.0",
+  "category": "songs",
+  "seconds": 193,
+  "credit": true,
+  "page": "https://commons.wikimedia.org/wiki/File:Turku_Nomads_of_the_Silk_Road_-_01_-_-Uskudara_Gideriken.ogg",
+  "licenceUrl": "https://creativecommons.org/licenses/by/4.0/"
+ }
+]
