@@ -1,0 +1,3 @@
+# Local tooling: Python caches and this machine's preview settings.
+__pycache__/
+.claude/

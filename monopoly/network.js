@@ -1,11 +1,11 @@
-import { createGame, applyAction } from './engine.js?v=20261210-1';
-import { DEFAULT_RULES, normalizeRules } from './rules.js?v=20261210-1';
-import { PLAYER_COLORS, sanitizeProfile } from './cosmetics.js?v=20261210-1';
-import { getIceConfig } from './ice-config.js?v=20261210-1';
+import { createGame, applyAction } from './engine.js?v=20261213-12';
+import { DEFAULT_RULES, normalizeRules } from './rules.js?v=20261213-12';
+import { DRINKS, PLAYER_COLORS, sanitizeProfile } from './cosmetics.js?v=20261213-12';
+import { getIceConfig } from './ice-config.js?v=20261213-12';
 
 // The page stays entirely static. PeerJS supplies signaling and WebRTC transport;
 // the room creator's browser is the only authority allowed to change game state.
-const PROTOCOL = 4;
+const PROTOCOL = 5;
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const PREFIX = 'omertepe-estates-v4-';
 const MAX_PLAYERS = 6;
@@ -18,8 +18,8 @@ const HELLO_TIMEOUT = 15000;
 const RECONNECT_GRACE = 90000;
 const MAX_MESSAGE = 8192;
 // Expressions a player can pull, plus 'chat', which carries a short line of text.
-const REACTIONS = new Set(['wave', 'gg', 'wow', 'lucky', 'laugh', 'sad', 'angry', 'think', 'chat']);
-const REACTION_COOLDOWN = 2000, CHAT_COOLDOWN = 700, CHAT_LENGTH = 200;
+const REACTIONS = new Set(['wave', 'gg', 'wow', 'lucky', 'laugh', 'sad', 'angry', 'think', 'tea', 'chat']);
+const REACTION_COOLDOWN = 2000, CHAT_COOLDOWN = 700, CHAT_LENGTH = 200, DRINK_COOLDOWN = 1500;
 const cleanChat = value => typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, CHAT_LENGTH) : '';
 let peerScript;
 
@@ -39,6 +39,34 @@ const actionValid = action => {
   try { return isObject(action) && typeof action.type === 'string' && /^[A-Z_]{2,40}$/.test(action.type) && JSON.stringify(action).length <= 4096; }
   catch { return false; }
 };
+
+// Room music (music.js). A guest's report: whether its music is on, and its vote ({ seq, choice }: the track number it
+// was cast on, and skip or a track id), or null.
+const TRACK_ID = /^[a-z0-9-]{1,40}$/;
+const validChoice = choice => choice === 'skip' || (typeof choice === 'string' && TRACK_ID.test(choice));
+function cleanMusicReport(report) {
+  if (!isObject(report) || typeof report.listening !== 'boolean') return null;
+  if (report.vote === null || report.vote === undefined) return { listening: report.listening, vote: null };
+  if (!isObject(report.vote) || !Number.isSafeInteger(report.vote.seq) || !validChoice(report.vote.choice)) return null;
+  return { listening: report.listening, vote: { seq: report.vote.seq, choice: report.vote.choice } };
+}
+// The host's playlist as a guest receives it: only the fields the player and the music panel read.
+function cleanMusic(music) {
+  if (!isObject(music)) return null;
+  const votes = {};
+  if (isObject(music.votes)) for (const [id, choice] of Object.entries(music.votes).slice(0, MAX_PLAYERS)) if (validId(id) && validChoice(choice)) votes[id] = choice;
+  return {
+    seq: Number.isSafeInteger(music.seq) ? music.seq : 0,
+    track: typeof music.track === 'string' && TRACK_ID.test(music.track) ? music.track : null,
+    elapsed: Number.isFinite(music.elapsed) ? Math.max(0, Math.min(36000, music.elapsed)) : 0,
+    running: music.running === true,
+    categories: Array.isArray(music.categories) ? music.categories.filter(id => typeof id === 'string' && TRACK_ID.test(id)).slice(0, 16) : [],
+    votes,
+    listeners: Array.isArray(music.listeners) ? music.listeners.filter(validId).slice(0, MAX_PLAYERS) : [],
+    need: Number.isSafeInteger(music.need) ? Math.max(1, Math.min(MAX_PLAYERS, music.need)) : 1,
+    reason: ['start', 'end', 'vote', 'host'].includes(music.reason) ? music.reason : '',
+  };
+}
 
 function saveIdentity(storage, identity) {
   try { storage?.setItem('omertepe.estates.identity.v1', JSON.stringify(identity)); } catch { /* In-memory identity remains usable. */ }
@@ -100,11 +128,18 @@ function friendlyError(error) {
 }
 
 export class RoomSession {
-  constructor({ onState = () => {}, onStatus = () => {}, onError = () => {}, onReaction = () => {} } = {}) {
+  constructor({ onState = () => {}, onStatus = () => {}, onError = () => {}, onReaction = () => {}, onMusic = () => {}, onListeners = () => {} } = {}) {
     this.onState = onState;
     this.onStatus = onStatus;
     this.onError = onError;
     this.onReaction = onReaction;
+    // Room music: a guest hears the host's playlist through onMusic; the host hears who listens and how they vote
+    // through onListeners, and sets musicSource to a function returning its playlist snapshot.
+    this.onMusic = onMusic;
+    this.onListeners = onListeners;
+    this.musicSource = null;
+    this.music = null;
+    this._musicReport = null;
     try { this._identityStorage = globalThis.sessionStorage; } catch { this._identityStorage = null; }
     this.identity = getIdentity(this._identityStorage);
     this.playerId = this.identity.id;
@@ -120,6 +155,7 @@ export class RoomSession {
     this._pending = new Map();
     this._seen = new Map();
     this._lastReaction = new Map();
+    this._lastDrink = new Map();
     this._reactionSeen = new Set();
     this._timers = new Set();
     this._generation = 0;
@@ -136,7 +172,7 @@ export class RoomSession {
     this._lastConnectError = '';
   }
 
-  get players() { return [...this._roster.values()].map(player => ({ id: player.id, ...sanitizeProfile(player), connected: player.connected })); }
+  get players() { return [...this._roster.values()].map(player => ({ id: player.id, ...sanitizeProfile(player), connected: player.connected, ...(player.bot ? { bot: true } : {}) })); }
   get connectedPlayerIds() { return this.players.filter(p => p.connected).map(p => p.id); }
   get shareUrl() {
     const url = new URL(location.href);
@@ -415,9 +451,10 @@ export class RoomSession {
       }
       if (!record.playerId) { conn.close(); return; }
       if (data.type === 'ping') this._send(conn, { type: 'pong' });
-      else if (['action', 'profile', 'reaction'].includes(data.type)) this._guestAction(record, data);
+      else if (['action', 'profile', 'reaction', 'drink'].includes(data.type)) this._guestAction(record, data);
       else if (data.type === 'rules') this._send(conn, { type: 'error', ack: data.id, message: 'Only the host can change the room rules.' });
       else if (data.type === 'sync') this._sendState(conn);
+      else if (data.type === 'music') this._guestMusic(record, data);
     });
     const closed = () => {
       this._cancel(timeout);
@@ -428,8 +465,10 @@ export class RoomSession {
       player.connected = false;
       player.conn = null;
       player.offlineAt = Date.now();
+      player.music = null;
       this.revision++;
       this._publish();
+      this._musicMembersChanged();
       this._status('player-disconnected', `${player.name} disconnected. Their seat is reserved for rejoining.`);
       this._later(() => {
         if (!player.connected && this._roster.get(player.id) === player) this._status('player-offline', `${player.name} is still offline. ${this.state?.kind === 'lobby' ? 'Remove their seat or wait for them to rejoin.' : 'Their turn will wait until they rejoin.'}`);
@@ -476,6 +515,7 @@ export class RoomSession {
     record.playerId = player.id;
     this.revision++;
     this._publish();
+    this._musicMembersChanged();
     this._status('player-connected', `${player.name} joined the room.`);
   }
 
@@ -491,7 +531,8 @@ export class RoomSession {
   }
 
   _sendState(conn, ack) {
-    this._send(conn, { type: 'state', state: this.state, roomCode: this.roomCode, hostId: this.playerId, roster: this.players, revision: this.revision, ...(ack ? { ack } : {}) });
+    const music = this._musicSnapshot();
+    this._send(conn, { type: 'state', state: this.state, roomCode: this.roomCode, hostId: this.playerId, roster: this.players, revision: this.revision, ...(music ? { music } : {}), ...(ack ? { ack } : {}) });
   }
 
   _publish() {
@@ -541,15 +582,19 @@ export class RoomSession {
       return;
     }
     if (data.type === 'reaction') { this._deliverReaction(data.event); return; }
+    if (data.type === 'music') { this._receiveMusic(data.music); return; }
     if (data.type !== 'state' || !isObject(data.state) || !Number.isSafeInteger(data.revision) || !Array.isArray(data.roster) || data.roster.length > MAX_PLAYERS || !data.roster.some(p => p?.id === this.playerId)) return;
+    // A fresh connection hears this guest's music report again: the host forgets it when a connection drops.
+    if (!this._connectionAccepted && this._musicReport) this._send(this._hostConnection, { type: 'music', ...this._musicReport });
     this._connectionAccepted = true;
     this._cancel(this._helloTimer);
     this._helloTimer = null;
+    if (data.music) this._receiveMusic(data.music);
     let changed = false;
     if (data.revision >= this.revision) {
       this.revision = data.revision;
       this.state = clone(data.state);
-      this._roster = new Map(data.roster.filter(p => isObject(p) && validId(p.id)).map(p => [p.id, { id: p.id, ...sanitizeProfile(p), connected: !!p.connected }]));
+      this._roster = new Map(data.roster.filter(p => isObject(p) && validId(p.id)).map(p => [p.id, { id: p.id, ...sanitizeProfile(p), connected: !!p.connected, ...(p.bot === true ? { bot: true } : {}) }]));
       changed = true;
     }
     if (data.ack) {
@@ -585,6 +630,7 @@ export class RoomSession {
     }
     try {
       if (data.type === 'profile') this._applyProfile(record.playerId, data.profile);
+      else if (data.type === 'drink') this._applyDrink(record.playerId, data.drink);
       else if (data.type === 'reaction') this._applyReaction(record.playerId, data.reaction, data.text);
       else {
         if (this.state?.kind === 'lobby') throw new Error('Wait for the host to start the game.');
@@ -661,6 +707,36 @@ export class RoomSession {
     });
   }
 
+  // A player switches between tea and Turkish coffee. Unlike the rest of the profile this may change during a
+  // game; it lives in the roster, so everyone (and anyone who joins or rejoins later) sees the same drink.
+  _applyDrink(playerId, drink) {
+    if (!this._active) throw new Error('Join a room first.');
+    if (!DRINKS.includes(drink)) throw new Error('Choose tea or Turkish coffee.');
+    const player = this._roster.get(playerId);
+    if (!player?.connected) throw new Error('Join the room before changing your drink.');
+    if (player.drink === drink) return false;
+    const previous = this._lastDrink.get(playerId);
+    if (previous !== undefined && Date.now() - previous < DRINK_COOLDOWN) throw new Error('Let the new drink arrive before changing it again.');
+    this._lastDrink.set(playerId, Date.now());
+    player.drink = drink;
+    if (playerId === this.playerId && this._profile) this._profile = { ...this._profile, drink };
+    this.revision++;
+    return true;
+  }
+
+  setDrink(drink) {
+    if (!this._active || !this.state) return Promise.reject(new Error('Join a room first.'));
+    if (!DRINKS.includes(drink)) return Promise.reject(new Error('Choose tea or Turkish coffee.'));
+    if (this.isHost) {
+      try { if (this._applyDrink(this.playerId, drink)) this._publish(); return Promise.resolve(drink); }
+      catch (error) { return Promise.reject(error); }
+    }
+    return this._request('drink', { drink }).then(() => {
+      this._profile = { ...this._profile, drink: this.players.find(p => p.id === this.playerId)?.drink ?? drink };
+      return this._profile.drink;
+    });
+  }
+
   setRules(options) {
     if (!this.isHost || this.state?.kind !== 'lobby') return Promise.reject(new Error('Only the host can change rules in the lobby.'));
     try {
@@ -709,6 +785,54 @@ export class RoomSession {
   // A line of table talk: shown on the chat log, above the speaker's character, and read aloud.
   chat(text) { return this.react('chat', text); }
 
+  // Room music. The host's playlist goes to every guest with each state and whenever it changes (shareMusic); each
+  // guest tells the host whether its music is on and how it votes (reportMusic), and the host's playlist hears every
+  // connected human player's report through onListeners. Computer players have no ears and no vote.
+  _musicSnapshot() {
+    if (!this.isHost || !this.musicSource) return null;
+    try { return this.musicSource() || null; } catch (error) { console.error('Room music snapshot failed:', error); return null; }
+  }
+
+  shareMusic() {
+    const music = this._musicSnapshot();
+    if (!music || !this._active) return;
+    for (const record of this._connections.values()) if (record.playerId) this._send(record.conn, { type: 'music', music });
+  }
+
+  get musicMembers() {
+    return [...this._roster.values()].filter(player => player.connected && !player.bot).map(player => ({ id: player.id, listening: !!player.music?.listening, vote: player.music?.vote ?? null }));
+  }
+
+  _musicMembersChanged() { if (this.isHost) this._notify('onListeners', this.musicMembers); }
+
+  reportMusic(report) {
+    const clean = cleanMusicReport(report);
+    if (!clean || !this._active) return false;
+    if (this.isHost) {
+      const me = this._roster.get(this.playerId);
+      if (!me) return false;
+      me.music = clean;
+      this._musicMembersChanged();
+      return true;
+    }
+    this._musicReport = clean;
+    return this._send(this._hostConnection, { type: 'music', ...clean });
+  }
+
+  _guestMusic(record, data) {
+    const clean = cleanMusicReport(data), player = this._roster.get(record.playerId);
+    if (!clean || player?.conn !== record.conn) return;
+    player.music = clean;
+    this._musicMembersChanged();
+  }
+
+  _receiveMusic(music) {
+    const clean = cleanMusic(music);
+    if (!clean) return;
+    this.music = clean;
+    this._notify('onMusic', clone(clean));
+  }
+
   startGame() {
     if (!this.isHost || this.state?.kind !== 'lobby') return Promise.reject(new Error('Only the host can start a room.'));
     if (this.players.length < 2) return Promise.reject(new Error('At least two players are needed. Share your room code to invite a friend.'));
@@ -722,10 +846,33 @@ export class RoomSession {
     } catch (error) { this._notify('onError', error.message); return Promise.reject(error); }
   }
 
+  // Computer players: the host seats them in the lobby and plays their moves (see ai.js); guests see ordinary players.
+  addBot(profile = {}) {
+    if (!this.isHost || this.state?.kind !== 'lobby') return Promise.reject(new Error('Only the host can add computer players in the lobby.'));
+    if (this._roster.size >= MAX_PLAYERS) return Promise.reject(new Error('This room is full. Up to six players can join.'));
+    const id = 'p' + randomHex();
+    this._roster.set(id, { id, ...sanitizeProfile(profile, { name: 'Computer', color: PLAYER_COLORS[this._roster.size % PLAYER_COLORS.length] }), connected: true, bot: true });
+    this.revision++;
+    this._publish();
+    return Promise.resolve(id);
+  }
+
+  botAct(botId, action) {
+    if (!this.isHost || !this.state || this.state.kind === 'lobby') return Promise.reject(new Error('Only the host can move computer players during a game.'));
+    if (!this.state.players.find(player => player.id === botId)?.bot) return Promise.reject(new Error('That seat is not a computer player.'));
+    if (!actionValid(action)) return Promise.reject(new Error('That action is not valid.'));
+    try {
+      this.state = applyAction(this.state, botId, clone(action), randomNumber);
+      this.revision++;
+      this._publish();
+      return Promise.resolve(clone(this.state));
+    } catch (error) { return Promise.reject(error); }
+  }
+
   kick(playerId) {
     if (!this.isHost || this.state?.kind !== 'lobby') return false;
     const player = this._roster.get(playerId);
-    if (!player || player.id === this.playerId || player.connected) return false;
+    if (!player || player.id === this.playerId || (player.connected && !player.bot)) return false;
     this._roster.delete(playerId);
     this.revision++;
     this._publish();
@@ -769,6 +916,7 @@ export class RoomSession {
     this._pending.clear();
     this._seen.clear();
     this._lastReaction.clear();
+    this._lastDrink.clear();
     this._reactionSeen.clear();
     this._peer?.destroy();
     this._peer = null;
@@ -784,6 +932,8 @@ export class RoomSession {
     this._offlineSince = null;
     this._connecting = false;
     this._heartbeatStarted = false;
+    this.music = null;
+    this._musicReport = null;
     this.state = null;
     this.revision = -1;
     this.roomCode = '';

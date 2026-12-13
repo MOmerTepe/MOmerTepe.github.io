@@ -245,9 +245,14 @@ test('profiles sanitize to the fixed choices, propagate, and remain bound to the
   assert.equal(host.value.players[1].color, PLAYER_COLORS[3]);
   await assert.rejects(guest.value._request('profile', { profile: [] }), /valid player profile/);
   assert.deepEqual(guest.value.state, host.value.state);
-  assert.deepEqual(Object.keys(sanitizeProfile({ id: 'spoof', cash: 9999 })), ['name', 'token', 'color', 'finish', 'body', 'hat', 'glasses', 'neck', 'badge']);
+  assert.deepEqual(Object.keys(sanitizeProfile({ id: 'spoof', cash: 9999 })), ['name', 'token', 'color', 'finish', 'trim', 'base', 'body', 'hat', 'glasses', 'neck', 'badge', 'drink']);
+  assert.equal(sanitizeProfile({ drink: 'coffee' }).drink, 'coffee');
+  assert.equal(sanitizeProfile({ drink: 'raki' }).drink, 'tea');
   assert.equal(sanitizeProfile({ finish: 'gold' }).finish, 'gold');
   assert.equal(sanitizeProfile({ finish: 'chrome' }).finish, 'pewter');
+  // The details and the base take any piece material, or follow the body.
+  assert.deepEqual([sanitizeProfile({ finish: 'copper', trim: 'ebony', base: 'jade' })].map(p => [p.finish, p.trim, p.base])[0], ['copper', 'ebony', 'jade']);
+  assert.deepEqual([sanitizeProfile({ trim: 'chrome', base: '<b>' })].map(p => [p.trim, p.base])[0], ['auto', 'auto']);
   const look = sanitizeProfile({ body: BLOB_COLORS[3], hat: 'wizard', glasses: 'eyepatch', neck: 'royal-cape', badge: 'sheriff' });
   assert.deepEqual([look.body, look.hat, look.glasses, look.neck, look.badge], [BLOB_COLORS[3], 'wizard', 'eyepatch', 'royal-cape', 'sheriff']);
   const odd = sanitizeProfile({ body: '#000000', hat: '<b>', glasses: 1, neck: null, badge: {} });
@@ -306,13 +311,40 @@ test('quick reactions reach every player once, are seat-bound and rate limited w
   await flush();
   assert.deepEqual(guest.reactions, host.reactions);
   assert.equal(guest.reactions.length, 2);
-  guest.value._receiveFromHost({ protocol: 4, type: 'reaction', event: host.reactions[0] });
+  guest.value._receiveFromHost({ protocol: 5, type: 'reaction', event: host.reactions[0] });
   assert.equal(guest.reactions.length, 2);
   await assert.rejects(host.value.react('lucky'), /two seconds/);
   assert.deepEqual(host.value.state, before);
   guest.value.leave();
   await guest.value.join(code, 'Guest');
   await assert.rejects(guest.value.react('gg'), /two seconds/);
+});
+
+test('a player switches between tea and Turkish coffee in the lobby and during a game, and everyone sees it', async t => {
+  const { host, guest, code } = await room(t, { guestProfile: { drink: 'coffee' } });
+  const drinkOf = (side, id) => side.value.players.find(p => p.id === id).drink;
+  assert.equal(drinkOf(host, guest.value.playerId), 'coffee');
+  assert.equal(drinkOf(host, host.value.playerId), 'tea');
+  assert.equal(guest.value.state.players[1].drink, 'coffee');
+  await host.value.setDrink('coffee');
+  await flush();
+  assert.equal(drinkOf(guest, host.value.playerId), 'coffee');
+  assert.equal(guest.value.state.players[0].drink, 'coffee');
+  await host.value.startGame();
+  await flush();
+  const before = structuredClone(host.value.state);
+  await guest.value.setDrink('tea');
+  await flush();
+  assert.equal(drinkOf(host, guest.value.playerId), 'tea');
+  assert.equal(drinkOf(guest, guest.value.playerId), 'tea');
+  assert.deepEqual(host.value.state, before);
+  await assert.rejects(guest.value.setDrink('coffee'), /new drink/);
+  await assert.rejects(guest.value.setDrink('raki'), /tea or Turkish coffee/);
+  await assert.rejects(guest.value._request('drink', { drink: 'wine' }), /tea or Turkish coffee/);
+  guest.value.leave();
+  await guest.value.join(code, 'Guest', { drink: 'coffee' });
+  await flush();
+  assert.equal(drinkOf(host, guest.value.playerId), 'tea');
 });
 
 test('chat lines are cleaned, length-limited, seat-bound and delivered once', async t => {
@@ -331,7 +363,7 @@ test('chat lines are cleaned, length-limited, seat-bound and delivered once', as
   await assert.rejects(guest.value.chat('again'), /too quickly/);
   await assert.rejects(guest.value.chat('   '), /Write a message/);
   await assert.rejects(guest.value._request('reaction', { reaction: 'chat', text: ' ' }), /Write a message/);
-  guest.value._receiveFromHost({ protocol: 4, type: 'reaction', event: { ...host.reactions[0], id: 'a'.repeat(32), text: '' } });
+  guest.value._receiveFromHost({ protocol: 5, type: 'reaction', event: { ...host.reactions[0], id: 'a'.repeat(32), text: '' } });
   assert.equal(guest.reactions.length, 1);
   assert.deepEqual(host.value.state, before);
 });
@@ -547,4 +579,98 @@ test('a stalled library load times out, cleans up its script, and can be retried
   scripts[1].onload();
   await retry;
   assert.equal(host.value.players.length, 2);
+});
+
+test('the host seats computer players and plays their moves; guests cannot', async t => {
+  const { chooseAction } = await import('./ai.js');
+  const { host, guest } = await room(t);
+  await assert.rejects(guest.value.addBot({ name: 'Sneaky' }), /Only the host/);
+  const first = await host.value.addBot({ name: 'Tombili', token: 'cat' });
+  await flush();
+  assert.equal(host.value.players.length, 3);
+  assert.equal(guest.value.players.find(p => p.id === first)?.bot, true);
+  assert.equal(guest.value.state.players.find(p => p.id === first).name, 'Tombili');
+  assert.equal(host.value.kick(first), true);
+  await flush();
+  assert.equal(guest.value.players.length, 2);
+  const bot = await host.value.addBot({ name: 'Pamuk' });
+  await host.value.startGame();
+  await flush();
+  assert.equal(guest.value.state.players.find(p => p.id === bot).bot, true);
+  await assert.rejects(guest.value.botAct(bot, { type: 'ROLL' }), /Only the host/);
+  await assert.rejects(host.value.botAct(guest.value.playerId, { type: 'ROLL' }), /not a computer/);
+  // Everyone plays the move the computer would choose until the bot itself has moved.
+  let moved = false;
+  for (let i = 0; i < 300 && !moved; i++) {
+    const next = chooseAction(host.value.state);
+    assert.ok(next, 'someone can always act');
+    if (next.actor === bot) { await host.value.botAct(bot, next.action); moved = true; }
+    else if (next.actor === host.value.playerId) await host.value.dispatch(next.action);
+    else await guest.value.dispatch(next.action);
+    await flush();
+  }
+  assert.ok(moved, 'the computer player took a turn');
+  assert.equal(host.value.state.lastAction.playerId, bot);
+  assert.deepEqual(guest.value.state, host.value.state);
+});
+
+test('room music: the host plays its playlist to every guest and hears only connected human players', async t => {
+  const { host, guest } = await room(t);
+  const members = [], heard = [];
+  host.value.onListeners = list => members.push(list);
+  guest.value.onMusic = music => heard.push(music);
+  let snapshot = { seq: 1, track: 'gymnopedie-1', elapsed: 3.5, running: true, categories: ['classical'], votes: {}, listeners: [], need: 1, reason: 'start' };
+  host.value.musicSource = () => snapshot;
+  host.value.shareMusic();
+  await flush();
+  assert.equal(guest.value.music.track, 'gymnopedie-1');
+  assert.equal(heard.at(-1).elapsed, 3.5);
+  // A guest's report reaches the host, bound to the guest's seat; the host's own report joins it.
+  assert.equal(guest.value.reportMusic({ listening: true, vote: { seq: 1, choice: 'skip' } }), true);
+  host.value.reportMusic({ listening: false, vote: null });
+  await flush();
+  const byId = id => members.at(-1).find(m => m.id === id);
+  assert.deepEqual(byId(guest.value.playerId), { id: guest.value.playerId, listening: true, vote: { seq: 1, choice: 'skip' } });
+  assert.deepEqual(byId(host.value.playerId), { id: host.value.playerId, listening: false, vote: null });
+  // Malformed reports change nothing, and do not cost the guest its seat.
+  const before = members.length;
+  for (const bad of [{ listening: 'yes', vote: null }, { listening: true, vote: { seq: 1, choice: '<b>x</b>' } }, { listening: true, vote: { seq: 'one', choice: 'skip' } }])
+    guest.value._send(guest.value._hostConnection, { type: 'music', ...bad });
+  assert.equal(guest.value.reportMusic({ listening: true, vote: 'skip' }), false);
+  await flush();
+  assert.equal(members.length, before);
+  assert.ok(guest.value._hostConnection.open);
+  // Computer players have no ears and no vote.
+  await host.value.addBot({ name: 'Pamuk' });
+  await flush();
+  assert.equal(members.at(-1).length, 2);
+  // Every state carries the playlist too, so a guest who joins or returns hears it at once.
+  snapshot = { ...snapshot, seq: 2, track: 'clair-de-lune', votes: { [guest.value.playerId]: 'skip', bogus: 'skip' }, listeners: [guest.value.playerId] };
+  await host.value.setRules({ startingCash: 1500 });
+  await flush();
+  assert.equal(guest.value.music.track, 'clair-de-lune');
+  assert.deepEqual(guest.value.music.votes, { [guest.value.playerId]: 'skip' }, 'votes from unknown ids are dropped');
+  // A guest who leaves stops counting.
+  const guestId = guest.value.playerId;
+  guest.value.leave();
+  await flush();
+  assert.equal(members.at(-1).some(m => m.id === guestId), false);
+});
+
+test('room music: a reconnecting guest tells the host again whether it listens', async t => {
+  const { host, guest } = await room(t);
+  const members = [];
+  host.value.onListeners = list => members.push(list);
+  guest.value.reportMusic({ listening: true, vote: null });
+  await flush();
+  assert.equal(members.at(-1).find(m => m.id === guest.value.playerId).listening, true);
+  guest.value._hostConnection.close();
+  await flush();
+  assert.equal(members.at(-1).find(m => m.id === guest.value.playerId), undefined, 'offline players are not counted');
+  guest.value._cancel(guest.value._retryTimer);
+  guest.value._retryTimer = null;
+  guest.value._connectToHost();
+  await flush();
+  await flush();
+  assert.equal(members.at(-1).find(m => m.id === guest.value.playerId)?.listening, true);
 });
