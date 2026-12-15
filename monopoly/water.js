@@ -69,11 +69,11 @@ export function buildWater({ half, inner, km, y, letters, requestFrame }) {
   const M = km * 1000;
   const uTime = uniform(0), uNight = uniform(0);
 
-  const field = new THREE.TextureLoader().load(new URL('./assets/map/water.png?v=20261213-12', import.meta.url).href, () => requestFrame?.(), undefined,
+  const field = new THREE.TextureLoader().load(new URL('./assets/map/water.png?v=20261213-24', import.meta.url).href, () => requestFrame?.(), undefined,
     () => console.warn('The water field could not be loaded; the printed sea shows instead.'));
   field.flipY = false; field.colorSpace = THREE.NoColorSpace; field.wrapS = field.wrapT = THREE.ClampToEdgeWrapping;
   field.minFilter = THREE.LinearMipmapLinearFilter; field.magFilter = THREE.LinearFilter; field.generateMipmaps = true;
-  const windward = new THREE.TextureLoader().load(new URL('./assets/map/water-exposure.png?v=20261213-12', import.meta.url).href, () => requestFrame?.());
+  const windward = new THREE.TextureLoader().load(new URL('./assets/map/water-exposure.png?v=20261213-24', import.meta.url).href, () => requestFrame?.());
   windward.flipY = false; windward.colorSpace = THREE.NoColorSpace; windward.wrapS = windward.wrapT = THREE.ClampToEdgeWrapping;
   const sheet = new THREE.CanvasTexture(letters || document.createElement('canvas'));
   sheet.flipY = false; sheet.colorSpace = THREE.SRGBColorSpace; sheet.premultiplyAlpha = true; sheet.anisotropy = 8;

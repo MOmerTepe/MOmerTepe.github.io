@@ -1,6 +1,6 @@
-// Computer players for local tables. They only choose among actions the engine accepts.
-import { BOARD, GROUPS } from './board.js?v=20261213-12';
-import { applyAction } from './engine.js?v=20261213-12';
+// Computer players for local tables and the host's room. They only choose among actions the engine accepts.
+import { BOARD, GROUPS } from './board.js?v=20261213-24';
+import { applyAction } from './engine.js?v=20261213-24';
 
 const legal = (state, actor, action) => { try { applyAction(state, actor, action, () => .5); return true; } catch { return false; } };
 const owned = (state, id) => Object.entries(state.properties).filter(([, asset]) => asset.owner === id).map(([index]) => Number(index));
@@ -53,6 +53,13 @@ function raiseCash(state, id) {
   return { type: 'BANKRUPT' };
 }
 
+// The most a player pays for a deed at auction: more for one that completes their set or blocks another's.
+function auctionLimit(state, id, index) {
+  const me = state.players.find(p => p.id === id);
+  const blocks = state.players.some(p => p.id !== id && !p.bankrupt && completes(state, p.id, index));
+  return Math.min(BOARD[index].price * (completes(state, id, index) ? 1.6 : blocks ? 1.25 : .9), me.cash - 40);
+}
+
 /** The next move for whoever must act now: {actor, action}, or null when the game is over. */
 export function chooseAction(state) {
   if (!state || state.phase === 'finished') return null;
@@ -61,11 +68,18 @@ export function chooseAction(state) {
     return { actor, action: { type: tradeGain(state, actor) > 0 ? 'ACCEPT_TRADE' : 'REJECT_TRADE', tradeId: state.trade.id } };
   }
   if (state.phase === 'auction') {
-    const { auction } = state, actor = auction.bidderId, me = state.players.find(p => p.id === actor), index = auction.property;
-    const blocks = state.players.some(p => p.id !== actor && !p.bankrupt && completes(state, p.id, index));
-    const limit = Math.min(BOARD[index].price * (completes(state, actor, index) ? 1.6 : blocks ? 1.25 : .9), me.cash - 40);
-    const bid = auction.highestBid + Math.max(10, Math.round(BOARD[index].price / 100) * 10);
-    return { actor, action: bid <= limit ? { type: 'BID', amount: bid } : { type: 'PASS' } };
+    const { auction } = state, index = auction.property;
+    if (auction.blind) {
+      // Everyone seals at once: a computer player that has not sealed yet goes first, so it never waits on a person.
+      const waiting = auction.activeBidders.filter(id => !Object.hasOwn(auction.bids, id));
+      const actor = waiting.find(id => state.players.find(p => p.id === id)?.bot) ?? waiting[0];
+      // A sealed bid is paid in full, so it is shaded below what the deed is worth to this player.
+      const bid = Math.floor(auctionLimit(state, actor, index) * .8 / 5) * 5;
+      return { actor, action: bid >= Math.max(10, BOARD[index].price / 4) ? { type: 'BID', amount: bid } : { type: 'PASS' } };
+    }
+    const actor = auction.bidderId;
+    const bid = Math.max(auction.highestBid + Math.max(10, Math.round(BOARD[index].price / 100) * 10), auction.reserve || 0);
+    return { actor, action: bid <= auctionLimit(state, actor, index) ? { type: 'BID', amount: bid } : { type: 'PASS' } };
   }
   // A traded mortgage's interest can leave the trade partner, not the current player, in debt.
   if (state.phase === 'debt') return { actor: state.debt.playerId, action: raiseCash(state, state.debt.playerId) };

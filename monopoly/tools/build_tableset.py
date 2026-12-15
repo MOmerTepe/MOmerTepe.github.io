@@ -70,14 +70,14 @@ def board_frame():
     # A brass bead let into the top, along the inner edge.
     bead = [(.1 + .014 * cos(TAU * k / 8), .16 + .011 * sin(TAU * k / 8)) for k in range(8)]
     asset.add(sweep_closed([[(sx * (half + d), y, sz * (half + d)) for d, y in bead] for sx, sz in corners]), M['brass'])
-    # Brass corner pieces: a cap over the mitre with a strap along each rail, and rivets.
+    # Brass corner pieces: three identical square plates in an L, one over the mitre and one along each rail, set edge to
+    # edge with a hairline seam, all the same height, each with one rivet domed at its centre.
+    plate, seam, top, thick = .42, .006, .19, .178
     for sx, sz in corners:
         cx, cz = sx * (half + .17), sz * (half + .17)
-        asset.add(box(.42, .178, .42, .035, 3), M['brass'], at=(cx, .101, cz))
-        asset.add(box(.47, .166, .392, .02, 2), M['brass'], at=(cx - sx * .435, .095, cz))
-        asset.add(box(.392, .166, .47, .02, 2), M['brass'], at=(cx, .095, cz - sz * .435))
-        for dx, dz in ((-.52, 0), (0, -.52), (-.02, -.02)):
-            asset.add(sphere(.03, 12, 6, scale=(1, .5, 1)), M['brass'], at=(cx + sx * dx, .19 if dx == dz else .178, cz + sz * dz))
+        for px, pz in ((cx, cz), (cx - sx * (plate + seam), cz), (cx, cz - sz * (plate + seam))):
+            asset.add(box(plate, thick, plate, .03, 3), M['brass'], at=(px, top - thick / 2, pz))
+            asset.add(sphere(.03, 12, 6, scale=(1, .5, 1)), M['brass'], at=(px, top, pz))
     return asset.finish(angle=40, weighted=True)
 
 

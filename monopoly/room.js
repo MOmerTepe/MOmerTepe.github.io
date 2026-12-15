@@ -6,8 +6,8 @@
 // the tea and coffee things are Blender models (models.js) once they have arrived, with the plain shapes below
 // until then; the floor, carpet and walls are painted here.
 import * as THREE from 'three/webgpu';
-import { hasModel, model, modelMeshes } from './models.js?v=20261213-12';
-import { buildOutside } from './outside.js?v=20261213-12';
+import { hasModel, model, modelMeshes } from './models.js?v=20261213-24';
+import { buildOutside } from './outside.js?v=20261213-24';
 
 const PI = Math.PI;
 // The table: half its width, how thick its top is, and how far below the top the floor lies. One unit is about 4 cm.

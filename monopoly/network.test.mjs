@@ -189,7 +189,7 @@ test('malformed action and oversized name are handled', async t => {
   const another = session();
   t.after(() => another.value.leave());
   await another.value.join(host.value.roomCode.toLowerCase().replace('-', ' '), 'N'.repeat(100));
-  assert.equal(host.value.players.at(-1).name.length, 24);
+  assert.equal(host.value.players.at(-1).name.length, 16);
 });
 
 test('host rules are validated, synchronized, and are the only source for starting the game', async t => {
@@ -230,7 +230,7 @@ test('profiles sanitize to the fixed choices, propagate, and remain bound to the
   await guest.value.updateProfile({ name: 'G'.repeat(100), token: 'tram', color: PLAYER_COLORS[3], id: host.value.playerId, cash: 10000 });
   await flush();
   assert.equal(host.value.players[0].name, 'New Host');
-  assert.equal(host.value.players[1].name, 'G'.repeat(24));
+  assert.equal(host.value.players[1].name, 'G'.repeat(16));
   assert.equal(host.value.players[1].token, 'tram');
   assert.equal(host.value.players[1].color, host.value.players[0].color, 'matching colors are allowed');
   assert.equal(host.value.players[1].id, guest.value.playerId);
@@ -673,4 +673,28 @@ test('room music: a reconnecting guest tells the host again whether it listens',
   await flush();
   await flush();
   assert.equal(members.at(-1).find(m => m.id === guest.value.playerId)?.listening, true);
+});
+
+test('blind auction: each guest sees only its own sealed bid until the envelopes are opened', async t => {
+  const { host, guest } = await room(t);
+  const first = await host.value.addBot({ name: 'Tombili' });
+  const second = await host.value.addBot({ name: 'Pamuk' });
+  await host.value.setRules({ blindAuction: true });
+  await host.value.startGame();
+  await flush();
+  // The host has landed on an unowned deed and refuses it.
+  Object.assign(host.value.state, { phase: 'purchase', pending: { property: 3, returnPhase: 'end' } });
+  await host.value.dispatch({ type: 'REFUSE' });
+  await flush();
+  await guest.value.dispatch({ type: 'BID', amount: 40 });
+  await host.value.botAct(first, { type: 'BID', amount: 55 });
+  await flush();
+  assert.deepEqual(host.value.state.auction.bids, { [guest.value.playerId]: 40, [first]: 55 });
+  assert.deepEqual(guest.value.state.auction.bids, { [guest.value.playerId]: 40, [first]: true });
+  assert.ok(guest.states.every(state => state.auction?.bids?.[first] !== 55), 'no snapshot gave the bid away');
+  await host.value.botAct(second, { type: 'PASS' });
+  await flush();
+  assert.equal(host.value.state.properties[3].owner, first);
+  assert.deepEqual(guest.value.state, host.value.state);
+  assert.deepEqual(guest.value.state.events.find(e => e.type === 'reveal').bids.map(b => b.amount), [40, 55, 0]);
 });

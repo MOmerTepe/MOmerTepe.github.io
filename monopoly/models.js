@@ -3,7 +3,7 @@
 // model in when its file arrives; if a file never arrives the plain shapes stay.
 import * as THREE from 'three/webgpu';
 
-const STAMP = '20261213-10';
+const STAMP = '20261213-24';
 // What each file holds, so a model can be asked for by name before anything is loaded.
 export const MODEL_FILES = ['pieces', 'tableset', 'room', 'city'];
 const parts = new Map(), files = new Map();

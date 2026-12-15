@@ -2,13 +2,15 @@
 // innerHTML), so motion written as CSS on its elements would replay on every redraw. Instead this layer watches
 // the HUD and moves only what has really changed:
 //   - the turn passes: the last player's tile settles, the next one rises and its token nods once;
-//   - the turn card names a new player, or the dice total appears: it slides in;
+//   - the turn card names a new player: it slides in; the dice land with a small settle and the total rises in;
+//   - the dock changes height (an auction, a long note): it eases to the new height from its top edge;
+//   - the menu opens: its rows follow one another in (game.css unrolls and rolls it up);
 //   - the set of actions in the dock changes: the new buttons come up one after another, and when the move is
 //     yours the dock shows it once;
-//   - money changes hands: the amount on a player's tile flushes green or red as it counts;
+//   - money changes hands: the amount on a player's tile flushes green or red as its wheels roll (app.js rolls them);
 //   - a player goes bankrupt: their tile fades out slowly;
 //   - a new caption or chat line: it rises in;
-//   - pop-ups (the dialog, the deed, the drawn card, the drawer, the notice) close with a short fade instead of
+//   - pop-ups (the dialog, the deed, the drawn card, the drawer, the deeds ledger, the notice) close with a short fade instead of
 //     vanishing, by fading out a copy of what was on screen;
 //   - the game starts: the panels come on screen in turn;
 //   - buttons press in slightly under the pointer.
@@ -146,7 +148,11 @@ function watchDock() {
     const head = turn.querySelector('.turn-head'), name = head?.querySelector('strong')?.textContent || '';
     if (name && name !== who) { if (who) { rise(head, 0, 8); play(head.querySelector('i'), [{ transform: 'scaleY(0)' }, { transform: 'none' }], { duration: ENTER }); rise(turn.querySelector('.turn-detail'), STAGGER, 6); } who = name; }
     const sum = turn.querySelector('.total')?.textContent || '';
-    if (sum && sum !== total) { rise(turn.querySelector('.total'), 0, 6, 300); play(turn.querySelector('.doubles'), [{ opacity: 0, transform: 'scale(.9)' }, { opacity: 1, transform: 'none' }], { delay: 120, duration: 300 }); }
+    if (sum && sum !== total) {
+      // The dice land: each settles from a small tilt, the total rises in beside them.
+      turn.querySelectorAll('.die').forEach((die, i) => play(die, [{ transform: 'scale(.82) rotate(-10deg)' }, { transform: 'scale(1.06) rotate(2deg)', offset: .55 }, { transform: 'none' }], { delay: i * 50, duration: 380 }));
+      rise(turn.querySelector('.total'), 90, 6, 300); play(turn.querySelector('.doubles'), [{ opacity: 0, transform: 'scale(.9)' }, { opacity: 1, transform: 'none' }], { delay: 180, duration: 300 });
+    }
     total = sum;
   }).observe(turn, { childList: true, subtree: true });
   if (dock) new MutationObserver(() => {
@@ -160,6 +166,26 @@ function watchDock() {
   }).observe(dock, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
 }
 
+// The dock's height. Its rows keep their size through a turn, but some moments really need more room or less (an
+// auction's bidding, a long note, the game ending). Then the card eases to its new height instead of jumping. It is
+// anchored at the bottom of the screen and its contents at its bottom edge (game.css), so the top edge is what moves.
+function watchDockSize() {
+  const panel = $('hud-dock'); if (!panel) return;
+  let last = 0, motion = null;
+  const update = () => {
+    const shown = panel.getClientRects().length > 0;
+    if (!shown) { motion?.cancel(); motion = null; last = 0; return; }
+    const from = motion ? panel.getBoundingClientRect().height : last;
+    motion?.cancel(); motion = null;
+    const to = panel.getBoundingClientRect().height; last = to;
+    if (!from || Math.abs(to - from) < 3 || still()) return;
+    motion = panel.animate([{ height: `${from}px`, overflow: 'hidden' }, { height: `${to}px`, overflow: 'hidden' }], { duration: Math.min(360, 200 + Math.abs(to - from) * .8), easing: EASE });
+    const done = motion; done.finished.then(() => { if (motion === done) motion = null; }, () => {});
+  };
+  new MutationObserver(update).observe(panel, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
+  addEventListener('resize', () => { if (!motion) last = panel.getBoundingClientRect().height; });
+}
+
 // New lines in a list rise in; lines already shown stay still when the list is drawn again.
 function watchLines(selector) {
   let seen = new Set(), first = true;
@@ -170,6 +196,17 @@ function watchLines(selector) {
     seen = now; first = false;
   };
   new MutationObserver(scan).observe($('hud') || document.body, { childList: true, subtree: true });
+}
+
+// The menu opening: game.css unrolls it; its rows follow one after another, a few hundredths of a second apart.
+function watchMenu() {
+  const root = $('hud-menu'); if (!root) return;
+  let open = Boolean(root.querySelector('.menu.open'));
+  new MutationObserver(() => {
+    const menu = root.querySelector('.menu'), now = Boolean(menu?.classList.contains('open'));
+    if (now && !open) [...menu.querySelectorAll('.menu-list > li:not(.sep), .menu-sound, .menu-status')].slice(0, 16).forEach((row, i) => rise(row, 30 + i * 18, -6, 280));
+    open = now;
+  }).observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
 }
 
 // The game coming on screen: the players, the dock, the menu and the camera controls, one after another.
@@ -185,8 +222,8 @@ function watchScreen() {
 
 function start() {
   watchPopup('hud-deed', { refresh: true }); watchPopup('hud-card', { refresh: true }); watchPopup('drawer'); watchPopup('notice');
-  watchPopup('hud-scrim');
-  watchDialog(); watchPlayers(); watchDock(); watchScreen();
+  watchPopup('hud-scrim'); watchPopup('ledger'); watchPopup('ledger-scrim');
+  watchDialog(); watchPlayers(); watchDock(); watchDockSize(); watchMenu(); watchScreen();
   watchLines('#narration'); watchLines('.chat-log');
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true }); else start();

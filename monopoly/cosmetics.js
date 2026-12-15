@@ -63,7 +63,11 @@ export const DRINKS = Object.freeze(['tea', 'coffee']);
 const pick = (list, value, base) => list.includes(value) ? value : list.includes(base) ? base : list[0];
 
 const object = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
-const cleanName = value => typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 24) : '';
+// The longest name a player may take, in characters (an emoji counts as one): long enough for a first and last
+// name, short enough to fit on the name plate, the player card and the owner's stamp on the board.
+export const NAME_MAX = 16;
+export const clipName = value => [...String(value || '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim()].slice(0, NAME_MAX).join('').trim();
+const cleanName = value => typeof value === 'string' ? clipName(value) : '';
 const validToken = value => TOKEN_OPTIONS.some(token => token.id === value);
 const validColor = value => typeof value === 'string' && PLAYER_COLORS.includes(value.toLowerCase());
 

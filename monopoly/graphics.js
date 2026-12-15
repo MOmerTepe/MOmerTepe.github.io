@@ -16,7 +16,7 @@ const paths = {
 };
 // How long each kind of game event plays on the 3D table. The table and the captions both
 // schedule from eventTimeline(), so the words always match what is on screen.
-export const EVENT_MS = Object.freeze({roll:2500, step:260, jump:950, fly:1500, land:350, card:4000, pay:1150, buy:1100, build:650, sell:450, mortgage:500, unmortgage:500, jail:500, release:300, bankrupt:1300, win:2000, turn:400, auction:400, bid:250, pass:200, trade:800, debt:600, rentFree:500, own:300, unsold:300, declined:300, jailStay:400});
+export const EVENT_MS = Object.freeze({roll:2500, step:260, jump:950, fly:1500, land:350, card:4000, pay:1150, buy:1100, build:650, sell:450, mortgage:500, unmortgage:500, jail:500, release:300, bankrupt:1300, win:2000, turn:400, auction:400, bid:250, pass:200, sealed:350, reveal:1400, trade:800, debt:600, rentFree:500, own:300, unsold:300, declined:300, jailStay:400});
 // The shortest a sped-up event may play: the dice still need time to settle, and a card to be read.
 const FLOOR_MS = Object.freeze({roll:1700, card:2600});
 export function eventTimeline(events = [], reduced = false, speed = 1) {
@@ -249,6 +249,9 @@ export class TableSounds {
       case 'auction':this.hit('bell',0);break;
       case 'bid':this.hit('gavel-tap',0,{rate:vary()});break;
       case 'unsold':this.hit('gavel',0,{gain:.7,align:true});break;
+      // A blind auction: each sealed bid is an envelope laid on the table; opening them is a card turned and the gavel.
+      case 'sealed':this.hit('deed',0,{gain:.6,rate:vary()});break;
+      case 'reveal':this.hit('card-flip',0);this.hit('gavel-tap',.5,{rate:vary()});break;
       // A spoon on a tea glass: twice for your turn, once for a line of chat; also the sound settings' sample.
       case 'myturn':this.hit('glass-ting',0);break;
       case 'test':if(this.buffers.size)this.hit('glass-ting',0);else this.loaded=()=>this.hit('glass-ting',0);break;
@@ -257,6 +260,9 @@ export class TableSounds {
       case 'sip':this.hit('sip',.85,{align:true,stop:1.35});this.hit('glass-down',1.7,{align:true});break;
       // A fresh glass: the tea runs in as the glass fills, then the spoon stirs it.
       case 'pour':this.hit('pour',.1,{stop:1.5});this.hit('stir',1.45);break;
+      // A cup or glass set down on its saucer, and nothing else: switching drinks, or a fresh Turkish coffee (no spoon
+      // goes in a Turkish coffee). It lands as the new one touches the table.
+      case 'serve':this.hit('glass-down',1.05,{gain:.75,rate:vary()});break;
     }
   }
 }

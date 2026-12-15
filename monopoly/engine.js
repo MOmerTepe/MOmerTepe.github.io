@@ -1,6 +1,6 @@
-import { BOARD, GROUPS, OWNABLE_TYPES, CARDS, CARD_BY_ID, cardText } from './board.js?v=20261213-12';
-import { DEFAULT_RULES, normalizeRules } from './rules.js?v=20261213-12';
-import { PLAYER_COLORS, TOKEN_OPTIONS, sanitizeProfile } from './cosmetics.js?v=20261213-12';
+import { BOARD, GROUPS, OWNABLE_TYPES, CARDS, CARD_BY_ID, cardText } from './board.js?v=20261213-24';
+import { DEFAULT_RULES, normalizeRules } from './rules.js?v=20261213-24';
+import { PLAYER_COLORS, TOKEN_OPTIONS, sanitizeProfile } from './cosmetics.js?v=20261213-24';
 
 export const STATE_VERSION = 2;
 const check = (condition,message) => { if (!condition) throw new Error(message); };
@@ -17,6 +17,22 @@ const mortgageValue = index => Math.floor(BOARD[index].price/2);
 const transferInterest = index => Math.ceil(mortgageValue(index)/10);
 const startAward = settings => settings.salary * (settings.doubleSalaryOnGo ? 2 : 1);
 const PASS_CARD = {chance:'o-pass',community:'c-pass'};
+// Turns left before a player may trade again: a completed trade locks both players for the table's trade cooldown.
+export const tradeWait = (state,id) => Math.max(0,(state?.tradeCooldowns?.[id] ?? 0) - (state?.turnCount ?? 0));
+// The lowest bid an open auction takes: more than the highest bid, and at least the reserve on an opening lot.
+export const minimumBid = auction => Math.max((auction?.highestBid ?? 0) + 1,auction?.reserve || 1);
+// The active players in turn order, starting with the one after the given player.
+function playersAfter(state,id) {
+  const start = state.players.findIndex(p => p.id === id);
+  return state.players.map((_,i) => state.players[(start+1+i) % state.players.length]).filter(p => !p.bankrupt && p.id !== id);
+}
+// What one player may see of the game: in a blind auction the other players' sealed bids are only marked as sealed.
+// The host sends every guest this view, so a bid stays secret until the envelopes are opened.
+export function viewFor(state,viewerId) {
+  if (!state?.auction?.blind || !state.auction.bids) return state;
+  const bids = Object.fromEntries(Object.entries(state.auction.bids).map(([id,amount]) => [id,id === viewerId ? amount : true]));
+  return {...state,auction:{...state.auction,bids}};
+}
 function log(state,text) {
   state.log.push({id:++state.logSequence,text});
   if (state.log.length > 100) state.log.shift();
@@ -57,6 +73,8 @@ export function createGame(players,options={},rng=Math.random) {
     bank:{houses:32,hotels:12},pending:null,auction:null,debt:null,trade:null,
     decks:{chance:shuffle(CARDS.chance.map(c => c.id),rng),community:shuffle(CARDS.community.map(c => c.id),rng)},
     log:[],logSequence:0,revision:0,winner:null,standings:null,lastCard:null,lastMove:null,lastAction:null,events:[],settings,freeParkingPot:0,
+    // turnCount counts every turn started, for the trade cooldown; opening holds the opening auction while it runs.
+    turnCount:0,tradeCooldowns:{},opening:null,
   };
   log(state,`${roster.map(p => p.name).join(', ')} joined Istanbul Exchange. ${roster[0].name} goes first.`);
   if (settings.dealProperties) {
@@ -70,7 +88,38 @@ export function createGame(players,options={},rng=Math.random) {
       log(state,`${player.name} was dealt ${BOARD[index].name} for ₺${BOARD[index].price}.`);
     }
   }
+  if (settings.openingAuction) {
+    // One random deed per player goes under the hammer before the first roll; each player can win one of them.
+    const lots = shuffle(Object.keys(state.properties).map(Number).filter(index => !state.properties[index].owner),rng).slice(0,roster.length);
+    if (lots.length) {
+      state.opening = {lots,next:0,winners:[]};
+      log(state,`Opening auction: ${lots.length} deeds, one at a time. Each player can win one, and bids start at half the printed price.`);
+      openNextLot(state);
+    }
+  }
   return state;
+}
+
+// The opening auction's next lot, offered to everyone who has not won one yet, or the first turn once it is over.
+function openNextLot(state) {
+  const opening = state.opening;
+  while (opening.next < opening.lots.length) {
+    const property = opening.lots[opening.next++];
+    const bidders = state.players.filter(p => !p.bankrupt && !opening.winners.includes(p.id));
+    if (!bidders.length) break;
+    if (state.properties[property].owner) continue;
+    // Each lot is opened by the next player round the table.
+    const first = state.players.map((_,i) => state.players[(opening.next-1+i) % state.players.length]).find(p => bidders.includes(p));
+    state.auction = {property,highestBid:0,highestBidder:null,activeBidders:bidders.map(p => p.id),bidderId:first.id,returnPhase:'roll',
+      reserve:mortgageValue(property),opening:{lot:opening.next,lots:opening.lots.length}};
+    state.phase = 'auction';
+    emit(state,{type:'auction',property,opening:true,lot:opening.next,lots:opening.lots.length,reserve:state.auction.reserve});
+    log(state,`Opening lot ${opening.next} of ${opening.lots.length}: ${BOARD[property].name}, from ₺${state.auction.reserve}. ${first.name} bids first.`);
+    return;
+  }
+  state.opening = null; state.auction = null; state.phase = 'roll';
+  emit(state,{type:'turn',playerId:current(state).id,round:state.round});
+  log(state,`The opening auction is over. ${current(state).name}'s turn.`);
 }
 
 export function calculateRent(state,index,diceTotal=state.dice.reduce((sum,die) => sum + die,0),cardMultiplier=1) {
@@ -281,6 +330,7 @@ function settleDebt(state,rng) {
 
 function finishAuction(state) {
   const auction = state.auction;
+  state.auction = null;
   if (auction.highestBidder) {
     const winner = byId(state,auction.highestBidder);
     winner.cash -= auction.highestBid;
@@ -292,8 +342,29 @@ function finishAuction(state) {
     emit(state,{type:'unsold',property:auction.property});
     log(state,`No bids for ${BOARD[auction.property].name}; it stays with the bank.`);
   }
+  if (auction.opening && state.opening) {
+    if (auction.highestBidder) state.opening.winners.push(auction.highestBidder);
+    return openNextLot(state);
+  }
   state.phase = auction.returnPhase;
-  state.auction = null;
+}
+
+// A sealed bid (0 for none) in a blind auction. When every bidder has sealed one, the envelopes are opened: the highest
+// bid wins and is paid in full, and a tie goes to the first of them in turn order after the player who refused.
+function sealBid(state,player,amount) {
+  const auction = state.auction;
+  auction.bids[player.id] = amount;
+  emit(state,{type:'sealed',playerId:player.id,property:auction.property});
+  log(state,`${player.name} sealed a bid.`);
+  const waiting = auction.activeBidders.filter(id => !Object.hasOwn(auction.bids,id));
+  if (waiting.length) { auction.bidderId = waiting[0]; return; }
+  let best = null;
+  for (const id of auction.activeBidders) if (auction.bids[id] > 0 && (!best || auction.bids[id] > auction.bids[best])) best = id;
+  auction.highestBidder = best; auction.highestBid = best ? auction.bids[best] : 0;
+  const bids = auction.activeBidders.map(id => ({playerId:id,amount:auction.bids[id]}));
+  emit(state,{type:'reveal',property:auction.property,bids,winner:best});
+  log(state,`The sealed bids for ${BOARD[auction.property].name}: ${bids.map(b => `${byId(state,b.playerId).name} ${b.amount ? `₺${b.amount}` : 'no bid'}`).join(', ')}.`);
+  finishAuction(state);
 }
 
 function advanceAuction(state,previousBidder) {
@@ -321,6 +392,7 @@ function nextTurn(state) {
   state.extraRoll = false;
   state.dice = [0,0];
   const before = state.turn;
+  state.turnCount = (state.turnCount ?? 0) + 1;
   for (let i=0;i<state.players.length;i++) {
     state.turn = (state.turn+1)%state.players.length;
     if (!current(state).bankrupt) break;
@@ -342,6 +414,11 @@ function tradeInterest(trade) {
 function validateTrade(state,trade) {
   const from = byId(state,trade.fromId), to = byId(state,trade.toId);
   check(from && to && !from.bankrupt && !to.bankrupt && from !== to,'Choose another active player.');
+  // The trade cooldown: money and deeds can only pass between players so often, so allies cannot hand rent straight back.
+  for (const [who,you] of [[from,true],[to,false]]) {
+    const wait = tradeWait(state,who.id);
+    check(!wait,you ? `You traded recently. You can trade again in ${wait} turn${wait === 1 ? '' : 's'}.` : `${who.name} traded recently and can trade again in ${wait} turn${wait === 1 ? '' : 's'}.`);
+  }
   check(cashAmount(trade.giveCash) && cashAmount(trade.receiveCash),'Trade cash must be a whole nonnegative amount.');
   check(from.cash >= trade.giveCash && to.cash >= trade.receiveCash,'A player no longer has enough cash for this trade.');
   check(Number.isInteger(trade.giveCards) && trade.giveCards >= 0 && trade.giveCards <= from.jailCards.length,'You do not hold that many Detour passes.');
@@ -443,6 +520,8 @@ export function applyAction(previous,actorId,action,rng=Math.random) {
   state.settings = normalizeRules(state.settings);
   state.freeParkingPot ??= 0;
   state.round ??= 1;
+  state.turnCount ??= 0;
+  state.tradeCooldowns ??= {};
   state.lastMove = null;
   state.events = [];
   state.lastAction = {id:state.revision+1,type:action.type,playerId:actorId};
@@ -455,7 +534,10 @@ export function applyAction(previous,actorId,action,rng=Math.random) {
     check(action.tradeId === state.trade.id,'This trade offer has changed. Review the current offer first.');
   } else if (state.phase === 'auction') {
     check(['BID','PASS'].includes(action.type),'Finish the auction first.');
-    check(state.auction.bidderId === actorId,'Wait for your auction turn.');
+    if (state.auction.blind) {
+      check(state.auction.activeBidders.includes(actorId),actorId === state.auction.refusedBy ? 'You refused this deed, so the other players bid for it.' : 'You are not bidding in this auction.');
+      check(!Object.hasOwn(state.auction.bids,actorId),'Your bid is already sealed.');
+    } else check(state.auction.bidderId === actorId,'Wait for your auction turn.');
   } else {
     check(current(state).id === actorId,'It is not your turn.');
     if (state.phase === 'debt') check(['SELL_BUILDING','SELL_GROUP','MORTGAGE','BANKRUPT','OFFER_TRADE','CANCEL_TRADE'].includes(action.type),'Sell buildings, mortgage property, negotiate a trade, or declare bankruptcy.');
@@ -529,7 +611,13 @@ export function applyAction(previous,actorId,action,rng=Math.random) {
     }
     case 'BID': {
       check(state.phase === 'auction','There is no auction.');
+      if (state.auction.blind) {
+        check(cashAmount(action.amount) && action.amount > 0,'Seal a whole amount above ₺0, or seal no bid.');
+        check(player.cash >= action.amount,'Your bid exceeds your cash.');
+        sealBid(state,player,action.amount); break;
+      }
       check(cashAmount(action.amount) && action.amount > state.auction.highestBid,'Bid a whole amount higher than the current bid.');
+      check(action.amount >= minimumBid(state.auction),`Bids on this lot start at ₺${minimumBid(state.auction)}.`);
       check(player.cash >= action.amount,'Your bid exceeds your cash.');
       state.auction.highestBid = action.amount; state.auction.highestBidder = player.id;
       emit(state,{type:'bid',playerId:player.id,amount:action.amount,property:state.auction.property});
@@ -538,10 +626,23 @@ export function applyAction(previous,actorId,action,rng=Math.random) {
     }
     case 'PASS': {
       check(state.phase === 'auction','You can only pass during an auction.');
+      if (state.auction.blind) { sealBid(state,player,0); break; }
       state.auction.activeBidders = state.auction.activeBidders.filter(id => id !== actorId);
       emit(state,{type:'pass',playerId:player.id,property:state.auction.property});
       log(state,`${player.name} passed on this auction.`);
       advanceAuction(state,actorId); break;
+    }
+    case 'REFUSE': {
+      // A blind auction: the player who landed turns the deed down outright, and everyone else seals one bid for it.
+      check(state.phase === 'purchase' && state.pending,'There is no property to refuse.');
+      check(state.settings.blindAuction,'Blind auctions are off at this table.');
+      const index = state.pending.property, bidders = playersAfter(state,actorId).map(p => p.id);
+      state.lastAction.property = index;
+      state.auction = {property:index,blind:true,refusedBy:actorId,bids:{},activeBidders:bidders,bidderId:bidders[0],highestBid:0,highestBidder:null,returnPhase:state.pending.returnPhase};
+      state.pending = null; state.phase = 'auction';
+      emit(state,{type:'auction',playerId:player.id,property:index,blind:true});
+      log(state,`${player.name} refused ${BOARD[index].name}. The other players each seal one bid; the highest wins and pays it.`);
+      break;
     }
     case 'PAY_TAX': {
       check(state.phase === 'tax' && state.pending?.tax !== undefined,'There is no tax to pay.');
@@ -620,8 +721,11 @@ export function applyAction(previous,actorId,action,rng=Math.random) {
       trade.receiveProperties.forEach(index => { state.properties[index].owner=from.id; });
       to.jailCards.push(...from.jailCards.splice(from.jailCards.length-trade.giveCards,trade.giveCards));
       from.jailCards.push(...to.jailCards.splice(to.jailCards.length-trade.receiveCards,trade.receiveCards));
-      emit(state,{type:'trade',fromId:from.id,toId:to.id,giveProperties:trade.giveProperties,receiveProperties:trade.receiveProperties});
-      log(state,`${to.name} accepted ${from.name}'s trade.`);
+      // Both players start the trade cooldown, counted in turns: so many rounds of the players still in the game.
+      const cooldown = state.settings.tradeCooldown * active(state).length;
+      if (cooldown) { state.tradeCooldowns[from.id] = state.tradeCooldowns[to.id] = state.turnCount + cooldown; }
+      emit(state,{type:'trade',fromId:from.id,toId:to.id,giveProperties:trade.giveProperties,receiveProperties:trade.receiveProperties,cooldown});
+      log(state,`${to.name} accepted ${from.name}'s trade.${cooldown ? ` Neither can trade again for ${state.settings.tradeCooldown} round${state.settings.tradeCooldown === 1 ? '' : 's'}.` : ''}`);
       for (const index of trade.mortgaged) charge(state,trade.giveProperties.includes(index) ? to : from,transferInterest(index),null,why('interest',{space:index}),state.phase);
       state.trade = null; settleDebt(state,rng); break;
     }

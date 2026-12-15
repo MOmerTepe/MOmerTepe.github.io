@@ -10,7 +10,7 @@
 // edge, a house, a die) sits on the surface that is on screen and never in it. setRelief(false) lays the map
 // flat (a setting, for slower devices): the ground is then the board's face everywhere.
 import * as THREE from 'three/webgpu';
-import MAP from './assets/map/istanbul.js?v=20261213-12';
+import MAP from './assets/map/istanbul.js?v=20261213-24';
 
 // Heights are drawn at 1 / 2.5 of their true size, as the ferries and landmarks are drawn at 2.5 times theirs.
 export const RELIEF = 1 / 2.5;
@@ -27,7 +27,7 @@ const WATER_M = 5;
 let grid = null, on = true;
 // Resolves to true once the relief is here, false if it could not be loaded (the map then lies flat).
 export const terrainReady = typeof fetch === 'undefined' || typeof createImageBitmap === 'undefined' ? Promise.resolve(false)
-  : fetch(new URL('./assets/map/terrain.png?v=20261213-12', import.meta.url).href)
+  : fetch(new URL('./assets/map/terrain.png?v=20261213-24', import.meta.url).href)
     .then(response => { if (!response.ok) throw new Error(`HTTP ${response.status}`); return response.blob(); })
     // Decoded as stored: the bytes are numbers, not colours.
     .then(blob => createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }))

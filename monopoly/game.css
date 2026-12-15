@@ -38,13 +38,13 @@ kbd{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 
 /* The sheet: square corners, the printed double rule, and a brass cap where the rule turns each corner, with an arm of
    brass running a little way along the rule each side. The rule and the brass are drawn behind the sheet's contents.
    --f-at is how far in the heavy line runs, --f-w its weight, --cap the size of a corner's cap. */
-:is(.menu,#hud-dock,#drawer,.ptile,.chat-box,.cam,.start-card,dialog,#notice,.reaction-bubble,.scene-unavailable){
+:is(.menu,#hud-dock,#drawer,#ledger,.ptile,.chat-box,.cam,.mplayer,.start-card,dialog,#notice,.reaction-bubble,.scene-unavailable){
   --f-at:4px;--f-w:2px;--cap:9px;
   position:relative;isolation:isolate;border-radius:0;background:var(--sheet);color:var(--ink);border:1px solid var(--edge);box-shadow:var(--shadow)}
-:is(.menu,#hud-dock,#drawer,.ptile,.chat-box,.cam,.start-card,dialog,#notice,.reaction-bubble,.scene-unavailable)::before{
+:is(.menu,#hud-dock,#drawer,#ledger,.ptile,.chat-box,.cam,.mplayer,.start-card,dialog,#notice,.reaction-bubble,.scene-unavailable)::before{
   content:"";position:absolute;inset:var(--f-at);z-index:-1;pointer-events:none;
   border:var(--f-w) solid var(--rule);outline:1px solid var(--rule2);outline-offset:calc(-2px - var(--f-w) - 1px)}
-:is(.menu,#hud-dock,#drawer,.ptile,.chat-box,.cam,.start-card,dialog,#notice,.reaction-bubble,.scene-unavailable)::after{
+:is(.menu,#hud-dock,#drawer,#ledger,.ptile,.chat-box,.cam,.mplayer,.start-card,dialog,#notice,.reaction-bubble,.scene-unavailable)::after{
   content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
   --o:calc(var(--f-at) + var(--f-w) / 2 - var(--cap) / 2);--i:calc(var(--o) + 1px);--s:calc(var(--cap) - 2px);
   --h:calc(var(--o) + 2px);--hr:calc(var(--o) + var(--cap) / 2);--hs:calc(var(--cap) / 2 - 2px);
@@ -80,7 +80,7 @@ kbd{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 
     linear-gradient(var(--brass-lo) 0 0) right var(--ae) bottom var(--o)/var(--aw) var(--arm);
   background-repeat:no-repeat}
 /* Small sheets carry a lighter rule and smaller caps. */
-:is(.ptile,.cam,.chat-box,#notice,.reaction-bubble){--f-at:3px;--f-w:1px;--cap:7px}
+:is(.ptile,.cam,.chat-box,.mplayer,#notice,.reaction-bubble){--f-at:3px;--f-w:1px;--cap:7px}
 .start-card,dialog{--f-at:6px;--f-w:3px;--cap:13px}
 /* Section labels are set like the small print on a deed: capitals in the typewriter face. */
 .eyebrow,.kicker{font:500 11px/16px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
@@ -107,9 +107,9 @@ kbd{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 
 /* The HUD. The menu sits top left, the players bottom left, your move bottom centre, camera and chat bottom
    right, so the middle of the table stays clear. */
 #hud{position:fixed;inset:0;z-index:5;pointer-events:none}
-#hud-left,#hud-players,#hud-right,#hud-bottom{z-index:2}
-#hud-left>*,#hud-right>*,#hud-players>*{pointer-events:auto}
-body:not([data-screen="game"]) :is(#hud-players,#hud-dock,#hud-cam,#drawer,#hud-deed,#hud-card,#hud-scrim){display:none}
+#hud-left,#hud-players,#hud-right,#hud-bottom,#hud-music{z-index:2}
+#hud-left>*,#hud-right>*,#hud-players>*,#hud-music{pointer-events:auto}
+body:not([data-screen="game"]) :is(#hud-players,#hud-dock,#hud-cam,#drawer,#ledger,#ledger-scrim,#hud-deed,#hud-card,#hud-scrim){display:none}
 .icon-btn{border:0;background:none;width:32px;height:32px;display:grid;place-items:center;flex-shrink:0;color:var(--ink2);transition:background-color .14s var(--ease),color .14s var(--ease)}
 .icon-btn:hover{background:var(--raised);color:var(--ink)}
 
@@ -122,9 +122,16 @@ button.brand:hover{background:var(--raised)}
 .brand-name{font:700 22px/20px var(--display);letter-spacing:.03em;text-transform:uppercase}
 .brand .ico{margin-left:auto;color:var(--muted);transition:transform .2s var(--ease)}
 .menu:not(.open) .brand .ico{transform:rotate(180deg)}
-.menu-body{margin-top:4px;padding-top:4px;border-top:1px solid var(--line)}
-/* An open drawer takes the menu's place under the name. */
-#hud-left:has(#drawer:not([hidden])) .menu-body{display:none}
+/* The menu opens by unrolling down from the name and rolls back up when it closes: its rows grow from no height to
+   their own (a grid track from 0fr to 1fr), the rule under the name comes in, and the rows fade. Closed, the rows
+   stay in the page but out of reach. */
+.menu-body{display:grid;grid-template-rows:0fr;margin-top:0;padding-top:0;border-top:1px solid transparent;opacity:0;visibility:hidden;
+  transition:grid-template-rows .3s var(--ease),margin-top .3s var(--ease),padding-top .3s var(--ease),border-color .2s var(--ease),opacity .26s var(--ease),visibility 0s linear .3s}
+.menu-inner{min-height:0;overflow:hidden}
+.menu.open .menu-body{grid-template-rows:1fr;margin-top:4px;padding-top:4px;border-top-color:var(--line);opacity:1;visibility:visible;
+  transition:grid-template-rows .34s var(--ease),margin-top .34s var(--ease),padding-top .34s var(--ease),border-color .2s var(--ease),opacity .24s var(--ease) .04s,visibility 0s}
+/* An open drawer takes the menu's place under the name: the menu rolls up out of its way. */
+#hud-left:has(#drawer:not([hidden])) .menu-body{grid-template-rows:0fr;margin-top:0;padding-top:0;border-top-color:transparent;opacity:0;visibility:hidden}
 .menu-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
 .menu-list :is(button,a){width:100%;height:36px;display:flex;align-items:center;gap:12px;border:0;background:none;padding:0 8px;font:500 14px var(--sans);color:var(--ink);text-align:left;text-decoration:none;transition:background-color .14s var(--ease)}
 .menu-list :is(button,a):hover:not(:disabled){background:var(--raised)}
@@ -161,35 +168,30 @@ button.brand:hover{background:var(--raised)}
 .space-list i{width:6px;height:16px;background:var(--g,var(--line2));flex-shrink:0}
 .space-list small{margin-left:auto;font:400 12px var(--mono);color:var(--muted);display:flex;align-items:center;gap:8px}
 .space-list small b{width:8px;height:8px;background:var(--c)}
-.port-tabs{display:flex;gap:8px;margin-bottom:16px}
-.port-tabs button{border:0;background:none;padding:0;opacity:.5;line-height:0;transition:opacity .14s var(--ease)}
-.port-tabs button:hover{opacity:.8}
-.port-tabs button.on{opacity:1;outline:2px solid var(--rule);outline-offset:2px}
-.port-head{display:flex;align-items:center;gap:12px;margin-bottom:8px}
-.port-head strong{display:block;font:500 16px/24px var(--sans)}
-.port-head span span{font:400 12px/16px var(--mono);color:var(--muted)}
-.port-group{margin:16px 0 4px;display:flex;align-items:center;gap:8px;font:400 12px/16px var(--sans);color:var(--muted)}
-.port-group i{width:16px;height:6px;background:var(--g)}
-.port-group em{margin-left:auto;font:400 12px var(--mono);font-style:normal}
-.port-group.full em{color:var(--good)}
-.port-list{list-style:none;margin:0;padding:0}
-.asset{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
-.asset-name{flex:1 1 112px;min-width:0;background:none;border:0;padding:0;text-align:left;font:400 14px/20px var(--sans)}
-.asset-name small{display:block;font:400 12px/16px var(--mono);color:var(--muted)}
-.asset.is-mortgaged .asset-name{color:var(--ink2)}.asset.is-mortgaged .asset-name small{color:var(--bad)}
-.asset-actions{display:flex;flex-wrap:wrap;gap:4px}
-.debt-banner,.trade-debt{padding:8px 12px;border:1px solid color-mix(in srgb,var(--bad) 45%,transparent);border-left-width:4px;background:color-mix(in srgb,var(--bad) 10%,transparent);color:var(--bad);font-size:13px;margin-bottom:8px}
+.trade-debt{padding:8px 12px;border:1px solid color-mix(in srgb,var(--bad) 45%,transparent);border-left-width:4px;background:color-mix(in srgb,var(--bad) 10%,transparent);color:var(--bad);font-size:13px;margin-bottom:8px}
 
 /* Players: one tile each, the piece on top, cash in large figures, a colour strip for every deed held. */
-#hud-players{position:absolute;left:16px;bottom:16px;display:flex;align-items:flex-end;gap:8px;max-width:calc(50vw - 220px)}
-.ptile{position:relative;flex:0 1 112px;width:112px;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;margin-top:24px;padding:32px 10px 14px;transition:transform .2s var(--ease),background-color .2s var(--ease)}
+/* The tiles share a row while each keeps room for a name; past that they go on in a second row, below the first. */
+#hud-players{position:absolute;left:16px;bottom:16px;display:flex;flex-wrap:wrap;align-items:flex-end;align-content:flex-end;gap:8px;max-width:calc(50vw - 220px)}
+.ptile{position:relative;flex:1 1 96px;min-width:96px;max-width:112px;display:flex;flex-direction:column;align-items:center;gap:2px;margin-top:24px;padding:32px 10px 14px;transition:transform .2s var(--ease),background-color .2s var(--ease)}
 .ptile:hover{background:var(--raised)}
 .ptoken{position:absolute;left:50%;top:-22px;width:44px;height:44px;margin-left:-22px;background:var(--c);color:#fff;display:grid;place-items:center;border:1px solid var(--rule);box-shadow:inset 0 0 0 2px var(--c),inset 0 0 0 3px #ffffff66,0 0 0 3px var(--sheet),0 4px 10px #0000004d;transition:box-shadow .2s var(--ease)}
 .ptoken .pawn-icon{width:26px;height:26px}
-.pname{display:flex;align-items:center;gap:6px;max-width:100%;font:500 12px/16px var(--sans);color:var(--ink2)}
+.pname{display:flex;align-items:center;gap:5px;max-width:100%;font:600 14px/15px var(--display);letter-spacing:.01em;color:var(--ink2)}
 .pname i{width:6px;height:6px;background:var(--c);flex-shrink:0}
-.pname span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pname span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* A long name (app.js fitNames) takes two lines in every tile, broken at a space where it can be, else anywhere. */
+#hud-players.wrap .pname{min-height:30px}
+#hud-players.wrap .pname span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere;text-align:center}
 .pcash{font:600 26px/28px var(--display);letter-spacing:.01em;font-variant-numeric:tabular-nums;white-space:nowrap}
+/* A balance rolling (app.js): each digit a wheel the height of one line, its strip of digits turning behind a window
+   that softens at the top and bottom edge, like the drum of a counter. */
+.odo{display:inline-flex;align-items:flex-start}
+.odo-w{position:relative;display:inline-block;overflow:hidden;vertical-align:top;-webkit-mask-image:linear-gradient(transparent,#000 16%,#000 84%,transparent);mask-image:linear-gradient(transparent,#000 16%,#000 84%,transparent)}
+.odo-ph{visibility:hidden}
+.odo-s{position:absolute;left:0;top:0;width:100%;display:flex;flex-direction:column;will-change:transform}
+.odo-s>span{display:block}
+.odo-sep{display:inline-block;overflow:hidden;vertical-align:top}
 .pdeeds{display:flex;flex-wrap:wrap;justify-content:center;gap:2px;min-height:4px;max-width:76px}
 .pdeeds i{width:8px;height:5px;background:var(--g);box-shadow:inset 0 0 0 .5px #0003}
 .pdeeds i.m{opacity:.3}
@@ -202,49 +204,164 @@ button.brand:hover{background:var(--raised)}
 .pdelta{position:absolute;left:0;right:0;top:-52px;text-align:center;font:600 18px/20px var(--display);font-variant-numeric:tabular-nums;white-space:nowrap;animation:delta 1.6s var(--ease) forwards;pointer-events:none;text-shadow:0 1px 4px light-dark(#fff,#000),0 0 2px light-dark(#fff,#000)}
 .pdelta.gain{color:var(--good)}.pdelta.loss{color:var(--bad)}
 
+/* Top right: the music player. The track and how far in, the play button as a small brass plate, skip, the playlist,
+   and the music's own volume on the same ruled slider as Settings. */
+#hud-music{position:absolute;right:16px;top:16px;width:296px}
+.mplayer{display:flex;flex-direction:column;gap:6px;padding:10px 10px 8px}
+.mp-top{display:flex;align-items:center;gap:6px;min-width:0}
+.mp-play{--b:var(--brass);width:36px;height:36px;flex-shrink:0;display:grid;place-items:center;border:1px solid var(--brass-lo);background:var(--b);color:var(--on-brass);box-shadow:inset 0 0 0 2px var(--b),inset 0 0 0 3px #3b2d1259;transition:background-color .14s var(--ease),transform .14s var(--ease)}
+.mp-play:hover{--b:var(--brass-hi)}
+.mp-play:active{transform:scale(.96)}
+.mp-skip{position:relative}
+.mp-skip[aria-pressed="true"]{background:var(--raised);color:var(--ink);box-shadow:inset 0 0 0 1px var(--rule)}
+.mp-skip b{position:absolute;right:-3px;bottom:-3px;padding:0 3px;background:var(--sheet);box-shadow:0 0 0 1px var(--line2);font:500 9px/13px var(--mono);color:var(--ink2);font-variant-numeric:tabular-nums}
+.mp-track{flex:1;min-width:0;display:grid;padding-left:4px}
+.mp-track b{font:600 17px/20px var(--display);letter-spacing:.02em;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mp-track small{font:400 12px/16px var(--sans);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mp-progress{display:flex;align-items:center;gap:8px;padding:0 4px;font:400 11px/16px var(--mono);color:var(--muted);font-variant-numeric:tabular-nums}
+.mp-bar{position:relative;flex:1;height:3px;background:var(--line2)}
+.mp-bar i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--rule);transition:width 1s linear}
+.mplayer:not(.on) .mp-bar i{background:var(--rule2)}
+.mp-vol{display:flex;align-items:center;gap:8px;padding-right:4px}
+.mp-vol output{width:24px;font:400 12px var(--mono);color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+
 /* Bottom right: the camera and table talk. */
 #hud-right{position:absolute;right:16px;bottom:16px;width:296px;display:flex;flex-direction:column;gap:8px}
 
 /* Your move: whose turn it is, what just happened, the dice, and the buttons, in one card. */
 #hud-bottom{position:absolute;left:0;right:0;bottom:16px;display:flex;justify-content:center}
-#hud-dock{pointer-events:auto;width:min(400px,calc(100vw - 32px));display:flex;flex-direction:column;gap:12px;padding:20px}
+#hud-dock{pointer-events:auto;width:min(400px,calc(100vw - 32px));display:flex;flex-direction:column;justify-content:flex-end;gap:8px;padding:14px 16px}
 #hud-turn,#dock{display:contents}
-.turn-head{order:1;display:flex;align-items:center;gap:8px;min-width:0}
+/* Every row of the card keeps its height through the turn, and each is as short as it can be and still read easily:
+   the name and phase, the dice beside the space, the latest event (two lines at most), what to do (one line, a second
+   only for a long note), the buttons in one row, then the round and the tools. What still changes size (an auction's
+   bidding, a long note) is eased by motion.js. */
+.turn-head{order:1;display:flex;align-items:center;gap:8px;min-width:0;height:24px}
 .turn-head i{width:10px;height:10px;background:var(--c);flex-shrink:0;box-shadow:0 0 0 1px var(--rule)}
 .turn-head strong{font:600 24px/24px var(--display);letter-spacing:.02em;text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.turn-where{margin-left:auto;font:400 12px/16px var(--sans);color:var(--muted);white-space:nowrap}
-#narration{order:2;list-style:none;margin:0;padding:0}
-#narration li{padding:8px 12px;border:1px solid color-mix(in srgb,var(--tone) 40%,transparent);border-left:4px solid var(--tone);background:color-mix(in srgb,var(--tone) 10%,transparent);font-size:13px;line-height:20px;color:var(--ink);animation:rise .25s var(--ease);--tone:var(--accent)}
+.turn-dice{order:2;display:flex;align-items:center;gap:8px;height:32px;min-width:0}
+#narration{order:3;list-style:none;margin:0;padding:0}
+#narration li{display:flex;align-items:center;height:42px;padding:3px 10px;border-left:3px solid var(--tone);background:color-mix(in srgb,var(--tone) 10%,transparent);font-size:13px;line-height:18px;color:var(--ink);animation:rise .25s var(--ease);--tone:var(--accent)}
 #narration li.gain{--tone:var(--good)}#narration li.loss{--tone:var(--bad)}
+#narration li.idle{--tone:var(--rule2);color:var(--ink2)}
 #narration li:not(:last-child){display:none}
-#narration .tag{display:block;font:500 11px/16px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--tone)}
+#narration .cap{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
+#narration .tag{margin-right:4px;font:500 11px/18px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--tone)}
 #narration li b{font-weight:500}
-.turn-dice{order:3;display:flex;align-items:center;gap:8px}
-.dice{display:flex;gap:6px}
-.die{width:32px;height:32px;background:#f7f3ea;border:1px solid #24211c59;box-shadow:inset 0 -2px 0 #0000001f;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:6px}
-.pip{width:5px;height:5px;background:#1b1a17;border-radius:50%;place-self:center}
-.turn-dice .total{margin-left:4px;font:500 13px/20px var(--mono);color:var(--ink2);font-variant-numeric:tabular-nums}
-.turn-dice .doubles{font:500 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
+.dice{display:flex;gap:6px;flex-shrink:0}
+.die{width:28px;height:28px;background:#f7f3ea;border:1px solid #24211c59;box-shadow:inset 0 -2px 0 #0000001f;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:5px;transition:opacity .2s var(--ease)}
+.dice.idle .die{opacity:.28;box-shadow:none}
+.pip{width:4px;height:4px;background:#1b1a17;border-radius:50%;place-self:center}
+.turn-dice .total{min-width:24px;font:600 20px/24px var(--display);color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.turn-dice .total small{margin-right:4px;font:500 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.turn-dice .doubles{font:500 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--accent);white-space:nowrap}
 .turn-phase{margin-left:auto;font:500 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+/* Minimize: folds the card to its top row (whose turn, the phase) so more of the table shows. */
+.dock-min{margin:0 -8px 0 auto;width:28px;height:28px;display:grid;place-items:center;flex-shrink:0;border:0;background:none;color:var(--muted);cursor:pointer;transition:background-color .14s var(--ease),color .14s var(--ease)}
+.turn-phase+.dock-min{margin-left:2px}
+.dock-min:hover{background:var(--raised);color:var(--ink)}
+#hud-dock.min{width:min(320px,calc(100vw - 32px));padding:10px 16px}
+#hud-dock.min :is(.turn-dice,.turn-detail,#narration,.dock-card,.dock-foot){display:none}
 .rolling .die{animation:dice-shake .5s ease-in-out infinite}
-.turn-detail{order:4;margin:-4px 0 0;font-size:13px;line-height:20px;color:var(--ink2)}
+/* The space the turn is about, as a slip at the end of the dice row. */
+.turn-square{margin-left:auto;flex:0 1 auto;display:flex;align-items:stretch;gap:10px;min-width:0;max-width:62%;height:32px;border:1px solid var(--line2);background:var(--sunk);padding:3px 10px 3px 3px;text-align:left;color:var(--ink);transition:background-color .14s var(--ease)}
+.turn-square:hover{background:var(--raised)}
+.turn-square i{width:5px;background:var(--group);flex-shrink:0}
+.turn-square>span{min-width:0}
+.turn-square strong{display:block;font:500 12px/13px var(--sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.turn-square small{display:flex;align-items:center;gap:5px;font:400 10px/13px var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.turn-square small b{width:7px;height:7px;background:var(--c);flex-shrink:0}
+.turn-detail{order:4;margin:-2px 0 0;min-height:18px;font-size:13px;line-height:18px;color:var(--ink2);text-wrap:pretty}
 .dock-card{order:5;display:flex;flex-direction:column;gap:8px;min-width:0}
 .dock-info{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:0}
-.dock-actions{display:flex;flex-wrap:wrap;gap:8px}
-.dock-actions>.button{flex:1 1 auto}
-.dock-actions>.button.big{flex:1 1 100%}
-.dock-foot{order:6;display:flex;align-items:center;gap:8px;margin:-4px -8px -8px 0;padding-top:4px;border-top:1px solid var(--line)}
+.dock-actions{display:flex;flex-wrap:wrap;gap:8px;min-height:44px}
+.dock-actions>.button{flex:1 1 auto;height:44px}
+.dock-actions>.button.big{font-size:18px}
+.dock-actions>.button.big{flex:2 1 auto}
+.dock-foot{order:6;display:flex;align-items:center;gap:8px;margin:-2px -8px -6px 0;padding-top:2px;border-top:1px solid var(--line)}
 .dock-meta{font:400 12px/16px var(--mono);color:var(--muted);white-space:nowrap}
 .dock-meta b{color:var(--ink2);font-weight:400}
 .dock-tools{display:flex;gap:2px;margin-left:auto}
-.dock-wait{display:flex;align-items:center;gap:12px;height:48px;padding:0 4px;font-size:14px;color:var(--ink2)}
+.dock-wait{display:flex;align-items:center;gap:12px;height:44px;padding:0 4px;font-size:14px;color:var(--ink2)}
 /* Waiting: a small square turning, the board's corner caps in motion. */
 .spinner{width:12px;height:12px;border:2px solid var(--line2);border-top-color:var(--rule);border-right-color:var(--rule);animation:spin .9s linear infinite;flex-shrink:0}
-.mini-deed{flex:1 1 auto;display:flex;align-items:stretch;gap:12px;height:44px;border:1px solid var(--line2);background:var(--sunk);padding:5px 12px 5px 5px;text-align:left;min-width:0}
-.mini-deed i{width:6px;background:var(--group);flex-shrink:0}
-.mini-deed strong{display:block;font:500 14px/16px var(--sans);white-space:nowrap}
-.mini-deed small{display:block;font:400 12px/16px var(--mono);color:var(--muted);white-space:nowrap}
-.mini-deed:hover{background:var(--raised)}
+
+/* The deeds ledger: one player's holdings in the middle of the screen, over a light shade that keeps the table in
+   sight, above the rest of the HUD (a deed opened from it comes above it in turn). Along the top everyone at the table,
+   then the player's figures, then a card per set they hold a deed in, the set's colour band at its head like the band
+   on a printed deed. The cards flow in columns. */
+#ledger-scrim{position:absolute;inset:0;z-index:3;pointer-events:auto;background:light-dark(#1d181059,#04080d80);animation:fade-in .2s var(--ease)}
+#ledger{position:absolute;left:50%;top:50%;z-index:3;transform:translate(-50%,-50%);width:min(1040px,calc(100vw - 32px));max-height:calc(100vh - 32px);display:flex;flex-direction:column;pointer-events:auto;animation:pop-in .26s var(--ease)}
+#ledger[hidden],#ledger-scrim[hidden]{display:none}
+.ledger-head{display:flex;align-items:center;gap:16px;margin:4px 4px 0;padding:14px 12px 10px 20px;border-bottom:1px solid var(--line);flex-shrink:0}
+.ledger-head h2{font:600 28px/28px var(--display);letter-spacing:.02em;text-transform:uppercase;flex-shrink:0}
+.ledger-head>.icon-btn{margin-left:auto}
+.ltabs{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
+.ltab{display:flex;align-items:center;gap:8px;height:44px;padding:0 12px 0 8px;border:0;background:none;color:var(--ink2);text-align:left;flex-shrink:0;box-shadow:inset 0 -2px 0 transparent;transition:background-color .14s var(--ease),box-shadow .2s var(--ease),color .14s var(--ease)}
+.ltab:hover{background:var(--raised);color:var(--ink)}
+.ltab.on{background:var(--raised);color:var(--ink);box-shadow:inset 0 -3px 0 var(--c)}
+.ltab.out{opacity:.5}
+.ltab>span{min-width:0}
+.ltab strong{display:block;max-width:150px;font:500 13px/16px var(--sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ltab small{display:block;font:400 11px/16px var(--mono);color:var(--muted);font-variant-numeric:tabular-nums}
+.ledger-sum{display:flex;align-items:center;flex-wrap:wrap;row-gap:10px;margin:0 4px;padding:12px 20px;border-bottom:1px solid var(--line);flex-shrink:0}
+.lstat{padding:0 18px;border-left:1px solid var(--line)}
+.lstat:first-child{padding-left:0;border-left:0}
+.lstat small{display:block;font:500 10px/14px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.lstat strong{display:block;font:600 24px/28px var(--display);font-variant-numeric:tabular-nums;white-space:nowrap}
+.lstat strong span{margin-left:4px;font:400 12px var(--mono);color:var(--muted)}
+.lside{margin-left:auto;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:10px}
+.lnote{padding:3px 8px;border:1px solid var(--line2);font:400 12px/16px var(--mono);color:var(--ink2);white-space:nowrap}
+.lbank{font:400 12px/16px var(--mono);color:var(--muted);white-space:nowrap}
+.lbank b{font-weight:500;color:var(--ink)}
+.ldebt{display:flex;align-items:center;gap:16px;margin:12px 24px 0;padding:10px 14px;border:1px solid color-mix(in srgb,var(--bad) 45%,transparent);border-left:4px solid var(--bad);background:color-mix(in srgb,var(--bad) 10%,transparent);flex-shrink:0}
+.ldebt strong{display:block;font:600 18px/22px var(--display);letter-spacing:.02em;text-transform:uppercase;color:var(--bad)}
+.ldebt span{font-size:13px;line-height:18px;color:var(--ink)}
+.ldebt-meter{position:relative;flex:0 0 140px;height:8px;background:color-mix(in srgb,var(--bad) 18%,transparent)}
+.ldebt-meter i{position:absolute;left:0;top:0;bottom:0;background:var(--bad)}
+.ledger-body{flex:1 1 auto;min-height:0;overflow:auto;margin:0 4px 4px;padding:16px 20px 20px;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.lsets{columns:300px;column-gap:16px}
+.lset{break-inside:avoid;margin:0 0 16px;border:1px solid var(--line2);background:var(--sunk)}
+.lset.full{border-color:color-mix(in srgb,var(--g) 55%,var(--line2))}
+.lset>header{display:flex;align-items:center;gap:8px;height:36px;padding:0 12px;background:var(--g);color:var(--on);border-bottom:2px solid #24211c}
+.lset>header strong{font:600 18px/20px var(--display);letter-spacing:.03em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lset>header span{margin-left:auto;display:flex;align-items:center;gap:8px;font:500 12px var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.lset>header em{padding:0 6px;border:1px solid currentColor;font:500 10px/16px var(--mono);font-style:normal;letter-spacing:.08em;text-transform:uppercase}
+.lset ul{list-style:none;margin:0;padding:0}
+.ldeed{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 12px;padding:10px 12px;border-top:1px solid var(--line)}
+.ldeed:first-child{border-top:0}
+.ldeed-name{min-width:0;border:0;background:none;padding:0;text-align:left;color:var(--ink)}
+.ldeed-name strong{display:block;font:500 14px/18px var(--sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ldeed-name small{display:block;font:400 11px/16px var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ldeed-name:hover strong{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
+.ldeed-rent{text-align:right}
+.ldeed-rent strong{display:block;font:600 22px/22px var(--display);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ldeed-rent small{display:block;font:400 11px/14px var(--mono);color:var(--muted);white-space:nowrap}
+.ldeed-tools{grid-column:1/-1;display:flex;align-items:center;gap:8px}
+.ldeed-tools>.button{margin-left:auto}
+.ldeed.mortgaged{background:color-mix(in srgb,var(--bad) 6%,transparent)}
+.ldeed.mortgaged .ldeed-name strong,.ldeed.mortgaged .ldeed-rent strong{color:var(--ink2)}
+.ldeed.mortgaged .ldeed-rent small{color:var(--bad)}
+.ldeed.away{padding:6px 12px;opacity:.62}
+.ldeed.away .ldeed-name strong{font-weight:400;font-size:13px}
+.ldeed.away .ldeed-name small{display:none}
+.ldeed-owner{display:flex;align-items:center;gap:6px;font:400 12px var(--mono);color:var(--ink2);white-space:nowrap}
+.ldeed-owner b{width:8px;height:8px;background:var(--c)}
+/* Buildings: sell on the left, build on the right, and between them four houses and a hotel. */
+.hstep{display:flex;align-items:center;gap:6px}
+.button.step{width:28px;height:28px;padding:0}
+.button.step .ico{width:16px;height:16px}
+.hmeter{--house:light-dark(#2f7a43,#5fbf7a);--hotel:light-dark(#a8352a,#e0634f);display:flex;align-items:center;gap:3px;padding:0 2px}
+.hmeter i{width:12px;height:12px;border:1px solid var(--line2)}
+.hmeter i.on{background:var(--house);border-color:color-mix(in srgb,var(--house) 70%,#000)}
+.hmeter b{width:18px;height:14px;margin-left:3px;border:1px solid var(--line2)}
+.hmeter b.on{background:var(--hotel);border-color:color-mix(in srgb,var(--hotel) 70%,#000)}
+.lset>footer{display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid var(--line);background:color-mix(in srgb,var(--g) 9%,transparent)}
+.lset>footer small{min-width:0;font:400 11px/14px var(--mono);color:var(--muted)}
+.lset>footer .button{flex-shrink:0}
+.ledger-empty{display:grid;place-items:center;gap:8px;padding:56px 16px;color:var(--muted);text-align:center}
+.ledger-empty .ico{width:40px;height:40px}
+.ledger-empty p{max-width:36ch;margin:0;font-size:14px}
 
 /* Pop-ups in the middle of the screen. Both are printed things, so both are paper at any hour: a board space as
    its title deed (picture, colour band with the name and price, rent table), a drawn card as the card itself. */
@@ -276,8 +393,6 @@ button.brand:hover{background:var(--raised)}
 .deed-body p{margin:8px 0;font-size:13px;color:var(--ink2)}
 .about{margin:0 0 12px!important;font-size:14px!important;line-height:20px;color:var(--ink)!important}
 .dot{display:inline-block;width:8px;height:8px;margin-right:6px;background:var(--c)}
-.deed-nav{display:flex;gap:4px;padding:10px 0 0;border-top:1px solid var(--line);flex-shrink:0}
-.deed-nav select{flex:1;min-width:0;height:32px;padding:0 28px 0 8px;font-size:13px}
 @media(max-height:760px){.deed-art .art{aspect-ratio:5/2}}
 /* The drawn card. A printed edge runs round the whole card (a bold line, then a hairline), and the picture and
    the words both sit inside it. The picture dissolves into the paper where they meet; it fades in first and
@@ -348,9 +463,21 @@ body:not([data-screen="game"]) #hud-chat{margin-top:auto}
 
 .bid-state{display:flex;align-items:baseline;gap:8px;white-space:nowrap}
 .bid-state small,.bid-state span{font-size:12px;color:var(--muted)}
+.bid-state span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .bid-state strong{font:500 16px var(--mono);font-variant-numeric:tabular-nums}
 .bid-form{display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:center}
 .bid-form input{width:88px;height:36px;margin:0 4px;border:1px solid var(--line2);background:var(--sunk);padding:0 12px;font:400 14px var(--mono)}
+/* A blind auction: a square for each bidder, filled in their colour once their bid is sealed. */
+.seals{display:inline-flex;gap:3px;align-self:center}
+.seals i{width:9px;height:9px;box-shadow:inset 0 0 0 1px var(--c)}
+.seals i.on{background:var(--c)}
+.dock-actions>.bid-note{flex:1 1 100%}
+.bid-note{margin:0;font-size:12px;line-height:16px;color:var(--muted);text-align:center}
+.rules-note{margin:-4px 0 4px}
+.cool-list{list-style:none;margin:0 0 12px;padding:0}
+.cool-list li{display:flex;align-items:center;gap:8px;height:32px;border-bottom:1px solid var(--line)}
+.cool-list i{width:8px;height:8px;background:var(--c)}
+.cool-list small{margin-left:auto;font:400 12px var(--mono);color:var(--muted)}
 .result{order:5}
 .result h2{margin:0 0 4px;font:600 32px/32px var(--display);letter-spacing:.02em;text-transform:uppercase}
 .standings{list-style:none;margin:16px 0;padding:0}
@@ -392,9 +519,8 @@ body:not([data-screen="game"]) #hud-chat{margin-top:auto}
 .field input:hover,.field select:hover{border-color:var(--rule2)}
 .field input::placeholder{color:var(--muted)}
 /* Drop-down lists draw their own square arrow. */
-:is(.field,.deed-nav) select{-webkit-appearance:none;appearance:none;padding-right:32px;cursor:pointer;
+.field select{-webkit-appearance:none;appearance:none;padding-right:32px;cursor:pointer;
   background:linear-gradient(45deg,transparent 50%,currentColor 50%) right 16px center/5px 5px no-repeat,linear-gradient(-45deg,transparent 50%,currentColor 50%) right 11px center/5px 5px no-repeat,var(--sunk)}
-.deed-nav select{border:1px solid var(--line2);color:var(--ink)}
 select option{background:var(--sheet);color:var(--ink)}
 /* Check boxes are printed squares, filled when ticked, like a box on a form. */
 :is(.rule-check,.trade-check) input[type=checkbox]{-webkit-appearance:none;appearance:none;display:grid;place-content:center;width:16px;height:16px;margin:2px 0 0;flex-shrink:0;border:1px solid var(--rule);background:var(--sunk);cursor:pointer}
@@ -550,6 +676,12 @@ dialog p{margin:0 0 12px}
 .trade-check{display:flex;gap:8px;font-size:13px;line-height:28px;align-items:center;cursor:pointer}
 .trade-check i{width:6px;height:16px;background:var(--g,var(--line2))}
 .trade-check input[type=checkbox]{margin:0}
+.trade-check .tc-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tc-price{margin-left:auto;font:400 12px var(--mono);color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.tc-price em{margin-right:8px;font-style:normal;color:var(--bad)}
+.trade-summary .tc-price{margin:0}
+.trade-total{display:flex;align-items:baseline;gap:8px;margin:8px 0 0;padding-top:8px;border-top:1px solid var(--line);font:400 12px/16px var(--mono);color:var(--muted)}
+.trade-total strong{margin-left:auto;font:500 14px var(--mono);color:var(--ink);font-variant-numeric:tabular-nums}
 .trade-summary{padding:12px;border:1px solid var(--line);border-left:4px solid var(--rule);background:var(--sunk);margin:8px 0}
 .seg{display:flex;gap:2px;padding:2px;border:1px solid var(--line2);background:var(--sunk);margin-top:4px}
 .seg label{flex:1;position:relative;text-align:center}
@@ -579,10 +711,11 @@ dialog p{margin:0 0 12px}
 @media(max-width:1280px){#hud-right{width:264px}.ptile{padding:28px 8px 12px}.pcash{font-size:22px;line-height:24px}}
 @media(max-width:1100px){
   #hud-left{bottom:16px}
-  .menu{width:auto;padding:8px}.menu.open{width:256px;padding:12px}
+  .menu{width:66px;padding:8px;overflow:hidden;transition:width .3s var(--ease),padding .3s var(--ease)}.menu.open{width:256px;padding:12px}
+  .menu-body{width:230px}
   .brand-name{display:none}.brand .ico{display:none}.brand{width:48px;padding:0;justify-content:center}.menu.open .brand{width:100%;justify-content:flex-start;padding:0 8px}
-  #hud-players{left:96px;right:16px;top:16px;bottom:auto;max-width:none;align-items:stretch;gap:4px;overflow-x:auto;padding-bottom:4px}
-  .ptile{flex:0 0 auto;width:auto;flex-direction:row;gap:8px;margin:0;padding:6px 14px 6px 6px;height:52px}
+  #hud-players{left:96px;right:16px;top:16px;bottom:auto;max-width:none;flex-wrap:nowrap;align-items:stretch;gap:4px;overflow-x:auto;padding-bottom:4px}
+  .ptile{flex:0 0 auto;width:auto;min-width:0;max-width:none;flex-direction:row;gap:8px;margin:0;padding:6px 14px 6px 6px;height:52px}
   .ptoken{position:static;margin:0;width:38px;height:38px;box-shadow:inset 0 0 0 2px var(--c),inset 0 0 0 3px #ffffff66}.ptoken .pawn-icon{width:22px;height:22px}
   .pname,.pdeeds,.ptag{display:none}
   .pcash{font-size:20px;line-height:24px}
@@ -593,14 +726,17 @@ dialog p{margin:0 0 12px}
 @media(max-width:900px){
   #hud-left{left:8px;right:8px;top:8px;bottom:auto;width:auto}
   #drawer{position:fixed;left:8px;right:8px;top:76px;bottom:240px;z-index:4}
+  #ledger{left:8px;right:8px;top:8px;bottom:8px;width:auto;max-height:none;transform:none;animation-name:rise}
+  .ledger-head{flex-wrap:wrap;gap:8px;padding:10px 8px 8px 14px}.ledger-head h2{font-size:22px;line-height:24px}.ltabs{order:3;flex-basis:100%}
+  .ledger-sum{padding:8px 14px}.lstat{padding:0 12px}.lstat strong{font-size:20px;line-height:24px}.lside{margin-left:0;flex-basis:100%;justify-content:flex-start}
+  .ledger-body{padding:12px 10px 14px}.ldebt{margin:10px 12px 0;flex-wrap:wrap}.ldebt-meter{flex-basis:100%}
   #hud-players{left:80px;right:8px;top:8px}
   #hud-right{left:8px;right:8px;bottom:8px;width:auto}
   #hud-cam{display:none!important}
   body[data-screen="game"] #hud-chat,body[data-screen="lobby"] #hud-chat{display:none}
   #hud-bottom{left:8px;right:8px;bottom:8px}
-  #hud-dock{width:100%;padding:14px;gap:8px}
+  #hud-dock{width:100%;padding:12px 14px}
   .turn-detail{display:none}
-  .die{width:28px;height:28px;padding:5px}.pip{width:4px;height:4px}
   #start{width:100vw;padding:64px 8px 8px;align-items:flex-end}
   .start-card{padding:24px 22px 16px;margin:auto 0 0}
   .start-title{font-size:48px;line-height:44px}
@@ -610,3 +746,12 @@ dialog p{margin:0 0 12px}
   #modal-content{margin:0 10px 10px;padding:14px 12px 14px}
 }
 @media(pointer:coarse){.button kbd{display:none}}
+/* The music player keeps the top right: the players' strip stops short of it, and on a phone it folds to its buttons. */
+@media(max-width:1280px){#hud-music{width:264px}}
+@media(max-width:1100px){#hud-players{right:288px}}
+@media(max-width:900px){
+  #hud-music{right:8px;top:8px;width:auto}
+  .mplayer{padding:8px}
+  .mplayer :is(.mp-track,.mp-progress,.mp-vol){display:none}
+  #hud-players{right:142px}
+}

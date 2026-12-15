@@ -14,11 +14,11 @@
 // middle of the map; the buildings there duck under them as they pass.
 import * as THREE from 'three/webgpu';
 import { texture as tslTexture, uv, positionWorld } from 'three/tsl';
-import { model, modelMeshes } from './models.js?v=20261213-12';
-import { BOARD } from './board.js?v=20261213-12';
-import MAP from './assets/map/istanbul.js?v=20261213-12';
-import { terrainReady, groundAt, groundUnder, reliefShown, RELIEF, SEA } from './terrain.js?v=20261213-12';
-import { buildWater } from './water.js?v=20261213-12';
+import { model, modelMeshes } from './models.js?v=20261213-24';
+import { BOARD } from './board.js?v=20261213-24';
+import MAP from './assets/map/istanbul.js?v=20261213-24';
+import { terrainReady, groundAt, groundUnder, reliefShown, RELIEF, SEA } from './terrain.js?v=20261213-24';
+import { buildWater } from './water.js?v=20261213-24';
 
 const PI = Math.PI, TOP = .1, INNER = MAP.frame.half, EDGE = INNER - .085;
 export const ARENA = Object.freeze({ x: .5, z: .6, r: 2.6 });
@@ -40,7 +40,7 @@ const printReady = typeof Image === 'undefined' ? Promise.resolve(null) : new Pr
   image.decoding = 'async';
   image.onload = () => { art = image; resolve(image); };
   image.onerror = () => { console.warn('The printed map could not be loaded; the board prints a plain one.'); resolve(null); };
-  image.src = new URL('./assets/map/istanbul.webp?v=20261213-12', import.meta.url).href;
+  image.src = new URL('./assets/map/istanbul.webp?v=20261213-24', import.meta.url).href;
 });
 export const mapReady = Promise.all([printReady, terrainReady]).then(([image]) => image);
 
@@ -392,7 +392,7 @@ export const defaultCityDetail = () => (typeof matchMedia === 'function' && matc
 // Models index MAP.city.buildingModels and MAP.city.treeModels. Tier 0 is what the balanced city shows.
 let placements = null;
 function cityPlacements() {
-  placements ??= typeof fetch === 'undefined' ? Promise.resolve(null) : fetch(new URL('./assets/map/city.bin?v=20261213-12', import.meta.url).href)
+  placements ??= typeof fetch === 'undefined' ? Promise.resolve(null) : fetch(new URL('./assets/map/city.bin?v=20261213-24', import.meta.url).href)
     .then(response => { if (!response.ok) throw new Error(`HTTP ${response.status}`); return response.arrayBuffer(); })
     .then(buffer => decodeCity(new DataView(buffer)))
     .catch(error => { console.warn('The city placements could not be loaded; the landmarks stand alone.', error); return null; });
@@ -433,7 +433,7 @@ let networkData = null;
 const settledNetworks = new Map();
 // The roads and railways laid on the ground as it is now (terrain.js: raised, or flat), or null without them.
 function transportData() {
-  networkData ??= !TRANSPORT || typeof fetch === 'undefined' ? Promise.resolve(null) : fetch(new URL('./assets/map/transport.bin?v=20261213-12', import.meta.url).href)
+  networkData ??= !TRANSPORT || typeof fetch === 'undefined' ? Promise.resolve(null) : fetch(new URL('./assets/map/transport.bin?v=20261213-24', import.meta.url).href)
     .then(response => { if (!response.ok) throw new Error(`HTTP ${response.status}`); return response.arrayBuffer(); })
     .then(buffer => decodeTransport(new DataView(buffer)))
     .catch(error => { console.warn('The roads and railways could not be loaded; the map shows them printed.', error); return null; });
