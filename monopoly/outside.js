@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { model, modelMeshes } from './models.js?v=20261213-12';
+import { model, modelMeshes } from './models.js?v=20261213-24';
 
 // The view from the windows of the table scenery, built in 3D: the Bosphorus seen from the European shore, the
 // Asian shore across the water (Üsküdar's hills, its houses and mosques, the Maiden's Tower, the television tower

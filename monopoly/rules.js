@@ -5,6 +5,12 @@ export const DEFAULT_RULES = Object.freeze({
   // Classic options that were missing: rent while on a Detour, the old income-tax choice,
   // the short game's dealt deeds and a round limit that ends on net worth.
   jailRent:true, incomeTax:'flat', dealProperties:0, roundLimit:0,
+  // Against secret alliances: after a trade (the only way money passes between players) both players wait this many
+  // rounds before they can trade again, with anyone. 0 switches it off.
+  tradeCooldown:2,
+  // Optional auctions: the opening auction sells one random deed per player before the first roll, each player winning
+  // at most one; a blind auction lets the player who landed refuse a deed outright, and the others seal one bid each.
+  openingAuction:false, blindAuction:false,
 });
 
 export const RULE_PRESETS = Object.freeze({
@@ -22,6 +28,7 @@ export const RULE_CHOICES = Object.freeze({
   incomeTax:['flat','choice'],
   dealProperties:[0,2,3,4],
   roundLimit:[0,10,20,30,50],
+  tradeCooldown:[0,1,2,3,5],
 });
 
 export function normalizeRules(options={}) {

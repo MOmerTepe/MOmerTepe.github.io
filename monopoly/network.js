@@ -1,7 +1,7 @@
-import { createGame, applyAction } from './engine.js?v=20261213-12';
-import { DEFAULT_RULES, normalizeRules } from './rules.js?v=20261213-12';
-import { DRINKS, PLAYER_COLORS, sanitizeProfile } from './cosmetics.js?v=20261213-12';
-import { getIceConfig } from './ice-config.js?v=20261213-12';
+import { createGame, applyAction, viewFor } from './engine.js?v=20261213-24';
+import { DEFAULT_RULES, normalizeRules } from './rules.js?v=20261213-24';
+import { DRINKS, PLAYER_COLORS, sanitizeProfile, clipName } from './cosmetics.js?v=20261213-24';
+import { getIceConfig } from './ice-config.js?v=20261213-24';
 
 // The page stays entirely static. PeerJS supplies signaling and WebRTC transport;
 // the room creator's browser is the only authority allowed to change game state.
@@ -33,7 +33,7 @@ const validCode = code => code.length === 8 && [...code].every(c => ALPHABET.inc
 const validId = id => typeof id === 'string' && /^p[a-f0-9]{32}$/.test(id);
 const validToken = token => typeof token === 'string' && /^[a-f0-9]{64}$/.test(token);
 const validInstance = id => typeof id === 'string' && /^[a-f0-9]{32}$/.test(id);
-const cleanName = value => String(value || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 24) || 'Player';
+const cleanName = value => clipName(value) || 'Player';
 const isObject = value => !!value && typeof value === 'object' && !Array.isArray(value);
 const actionValid = action => {
   try { return isObject(action) && typeof action.type === 'string' && /^[A-Z_]{2,40}$/.test(action.type) && JSON.stringify(action).length <= 4096; }
@@ -532,7 +532,9 @@ export class RoomSession {
 
   _sendState(conn, ack) {
     const music = this._musicSnapshot();
-    this._send(conn, { type: 'state', state: this.state, roomCode: this.roomCode, hostId: this.playerId, roster: this.players, revision: this.revision, ...(music ? { music } : {}), ...(ack ? { ack } : {}) });
+    // Each guest gets its own view of the game: another player's sealed bid in a blind auction stays with the host.
+    const state = this.state?.kind === 'lobby' ? this.state : viewFor(this.state, this._connections.get(conn)?.playerId);
+    this._send(conn, { type: 'state', state, roomCode: this.roomCode, hostId: this.playerId, roster: this.players, revision: this.revision, ...(music ? { music } : {}), ...(ack ? { ack } : {}) });
   }
 
   _publish() {

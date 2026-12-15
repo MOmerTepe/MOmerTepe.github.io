@@ -140,10 +140,13 @@ export class MusicPlayer {
     this.switchTimer = 0; this.pauseTimer = 0; this.checkTimer = 0; this.syncing = false; this.again = false;
     // Called at the start of every sync, so the playlist hears at once when this player's music goes on or off.
     this.onsync = null;
+    // The player's pause button: paused, the music is off for this player as if its fader were at zero.
+    this.paused = false;
   }
   setTracks(list) { this.tracks = list; this.byId = new Map(list.map(track => [track.id, track])); this.sync(); }
-  // Sound on and the music fader up: this player counts as listening, and may vote.
-  get listening() { const s = this.sounds; return Boolean(s.sound && (s.volume.music ?? 80) > 0); }
+  // Sound on, the music fader up and not paused: this player counts as listening, and may vote.
+  get listening() { const s = this.sounds; return Boolean(!this.paused && s.sound && (s.volume.music ?? 80) > 0); }
+  setPaused(paused) { this.paused = !!paused; this.sync(); }
   // Listening, with audio allowed to start (it needs a click first) and the tab in view.
   get hearing() { const c = this.sounds.context; return this.listening && c?.state === 'running' && !(typeof document !== 'undefined' && document.hidden); }
   // A playlist snapshot to play from. Its elapsed time is counted from the moment it arrives.

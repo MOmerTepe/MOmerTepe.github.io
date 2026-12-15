@@ -6,13 +6,13 @@ import * as THREE from 'three/webgpu';
 import { pass, mrt, normalView, screenUV, builtinAOContext } from 'three/tsl';
 import { ao } from './vendor/addons/GTAONode.js';
 import { bloom } from './vendor/addons/BloomNode.js';
-import { BOARD, GROUPS } from './board.js?v=20261213-12';
-import { eventTimeline } from './graphics.js?v=20261213-12';
-import { BLOB_COLORS, HATS, GLASSES, NECKWEAR, BADGES } from './cosmetics.js?v=20261213-12';
-import { ARENA, MAP_FONTS, MAP_HALF, mapReady, paintMap, buildCity } from './city.js?v=20261213-12';
-import { groundAt, normalAt, reliefGeometry, setRelief } from './terrain.js?v=20261213-12';
-import { TABLE, ROOM, SIPS, STEAM_LAYER, buildRoom, drinkSet } from './room.js?v=20261213-12';
-import { loadModels, model } from './models.js?v=20261213-12';
+import { BOARD, GROUPS } from './board.js?v=20261213-24';
+import { eventTimeline } from './graphics.js?v=20261213-24';
+import { BLOB_COLORS, HATS, GLASSES, NECKWEAR, BADGES } from './cosmetics.js?v=20261213-24';
+import { ARENA, MAP_FONTS, MAP_HALF, mapReady, paintMap, buildCity } from './city.js?v=20261213-24';
+import { groundAt, normalAt, reliefGeometry, setRelief } from './terrain.js?v=20261213-24';
+import { TABLE, ROOM, SIPS, STEAM_LAYER, buildRoom, drinkSet } from './room.js?v=20261213-24';
+import { loadModels, model } from './models.js?v=20261213-24';
 
 const PI = Math.PI, W = 12.2, HALF = W / 2, CORNER = 1.6, TOP = .1, DIE = .42, EDGE = HALF - CORNER / 2;
 // The frame around the board: how wide it is, and how high its rail stands above the table.
@@ -27,7 +27,7 @@ const DECK_YAW = -PI / 4;
 const TEA_AT = new THREE.Vector3(-4.5, 0, -.45);
 const DENOMS = [500, 100, 50, 20, 10, 5, 1];
 const NOTE_COLORS = { 1: '#eeece3', 5: '#ebc2c5', 10: '#eedd96', 20: '#bad9ad', 50: '#a7c4e3', 100: '#e2cd9f', 500: '#ecad78' };
-const SANS = "'IBM Plex Sans', system-ui, sans-serif", MONO = "'IBM Plex Mono', ui-monospace, monospace";
+const SANS = "'IBM Plex Sans', system-ui, sans-serif", MONO = "'IBM Plex Mono', ui-monospace, monospace", DISPLAY = "'Barlow Condensed', 'IBM Plex Sans', sans-serif";
 const INK = '#24211c', PAPER = '#ede6d2', RED = '#9c2f25';
 const SIM_HZ = 120;
 // A throw is a lob from the roller's hand that lands in the dice arena, a little short of its middle.
@@ -104,7 +104,7 @@ const MOODS = {
 const SEAT_BACK = -3.3, SEAT_EYE = new THREE.Vector3(0, 9.5, -9.4), LOOK = { yaw: 0, pitch: -.52, fov: 58 };
 // The character kit: the Blob Character Framework exported from Blender by tools/export_blob_kit.py. Its units are
 // metres on a 1.56 tall blob with its feet at 0; at the table it stands on the tabletop, scale times bigger.
-const KIT = { url: new URL('./assets/blob-kit.glb?v=20261213-12', import.meta.url).href, scale: 3, eyeY: 3.65 };
+const KIT = { url: new URL('./assets/blob-kit.glb?v=20261213-24', import.meta.url).href, scale: 3, eyeY: 3.65 };
 const TOKEN_KINDS = ['ferry', 'cat', 'tower', 'tulip', 'tea', 'tram', 'simit', 'gull', 'cezve', 'lantern'];
 // How each piece material looks: body, dark and pale tones ('player' is the player's colour), how rough it is,
 // whether it is a metal, and otherwise how much clear lacquer it has. The ids are PIECE_MATERIALS in cosmetics.js.
@@ -467,6 +467,87 @@ function bubbleCanvas(text) {
   return canvas;
 }
 
+// An owner's mark as a rubber stamp leaves it on the board: a double ruled box with OWNED BY over the owner's name,
+// and for a mortgaged space a second, smaller stamp reading MORTGAGED. Each is drawn straight, as a mask (white ink
+// on black) that the game colours in its material: a coloured stamp on a clear canvas would turn grey from across
+// the table, because its smaller copies average the ink with the clear (black) pixels round it. The tilt and the
+// place on the space are the game's, so one drawing serves every space. wear picks the pattern of flecks.
+const STAMP_PX = 700; // canvas pixels to a board unit
+function stampWear(c, w, h, wear) {
+  let seed = 977 + wear * 7919;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  // A firm, even impression: a touch lighter towards one side, a little mottled, flecked where the rubber missed,
+  // a couple of hairline scratches. Painted in black, which takes ink away from the mask.
+  const side = rand() * PI * 2, fade = c.createLinearGradient(w / 2 - Math.cos(side) * w / 2, h / 2 - Math.sin(side) * h / 2, w / 2 + Math.cos(side) * w / 2, h / 2 + Math.sin(side) * h / 2);
+  fade.addColorStop(0, 'rgba(0,0,0,.14)'); fade.addColorStop(.45, 'rgba(0,0,0,.03)'); fade.addColorStop(1, 'rgba(0,0,0,0)');
+  c.fillStyle = fade; c.fillRect(0, 0, w, h);
+  const area = w * h / (560 * 300);
+  for (let i = 0; i < 110 * area; i++) { c.fillStyle = `rgba(0,0,0,${.03 + rand() * .06})`; c.beginPath(); c.arc(rand() * w, rand() * h, 6 + rand() * 14, 0, PI * 2); c.fill(); }
+  for (let i = 0; i < 650 * area; i++) { c.fillStyle = `rgba(0,0,0,${.5 + rand() * .5})`; c.beginPath(); c.arc(rand() * w, rand() * h, .5 + rand() ** 3 * 2.2, 0, PI * 2); c.fill(); }
+  c.lineCap = 'round';
+  for (let i = 0; i < 3; i++) {
+    const x = rand() * w, y = rand() * h, a = rand() * PI, l = 16 + rand() * 50;
+    c.strokeStyle = `rgba(0,0,0,${.45 + rand() * .35})`; c.lineWidth = .8 + rand() * 1.2;
+    c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); c.stroke();
+  }
+}
+function stampBox(c, w, h, outer, inner) {
+  c.fillStyle = '#000'; c.fillRect(0, 0, w, h);
+  c.strokeStyle = c.fillStyle = '#fff'; c.lineJoin = 'miter';
+  const m = 8;
+  c.lineWidth = outer; c.strokeRect(m + outer / 2, m + outer / 2, w - 2 * m - outer, h - 2 * m - outer);
+  const gap = m + outer + inner * 2.4;
+  c.lineWidth = inner; c.strokeRect(gap, gap, w - 2 * gap, h - 2 * gap);
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+}
+// One line of the name at up to max px across width: set narrower (to 72%) before it is set smaller, so a long
+// name stays as tall as it can.
+function stampLine(c, text, max, width) {
+  c.letterSpacing = '1px'; c.font = `700 ${max}px ${DISPLAY}`;
+  const wide = c.measureText(text).width, squeeze = Math.min(1, Math.max(.72, width / wide));
+  let size = max;
+  while (size > 24 && (c.font = `700 ${size}px ${DISPLAY}`, c.measureText(text).width * squeeze > width)) size -= 2;
+  return { text, size, squeeze };
+}
+function ownerStampMask(name, lang, wear) {
+  const w = 560, h = 300, [canvas, c] = makeCanvas(w, h), tr = lang === 'tr';
+  stampBox(c, w, h, 13, 3.5);
+  c.letterSpacing = '8px'; c.font = `500 44px ${MONO}`; c.fillText(tr ? 'SAHİBİ' : 'OWNED BY', w / 2, 74);
+  // The name in capitals: on one line, or on two where it can break (at a space, or after a hyphen, underscore
+  // or full stop), whichever reads larger; narrowed type counts as somewhat smaller.
+  let chars = [...name.trim()];
+  if (chars.length > 18) chars = [...chars.slice(0, 17).join('').trim(), '…'];
+  const label = chars.join('').toLocaleUpperCase(tr ? 'tr' : 'en'), width = 450;
+  const reads = set => Math.min(...set.map(line => line.size * line.squeeze ** .7));
+  let lines = [stampLine(c, label, 112, width)];
+  for (const m of label.matchAll(/ |[-_.](?=.)/g)) {
+    const first = label.slice(0, m[0] === ' ' ? m.index : m.index + 1).trim(), second = label.slice(m.index + 1).trim();
+    if (!first || !second) continue;
+    let two = [first, second].map(text => stampLine(c, text, 84, width));
+    const size = Math.min(two[0].size, two[1].size); two = two.map(line => ({ ...line, size }));
+    // Between breaks that read alike, the more even pair.
+    const even = set => set.length < 2 ? 0 : -Math.abs(set[0].text.length - set[1].text.length) * .5;
+    if (reads(two) + even(two) > reads(lines) + even(lines)) lines = two;
+  }
+  const step = lines.length > 1 ? lines[0].size * .9 : 0, middle = 178;
+  lines.forEach((line, i) => {
+    c.save(); c.translate(w / 2, middle + (i - (lines.length - 1) / 2) * step + line.size * .04); c.scale(line.squeeze, 1);
+    c.letterSpacing = '1px'; c.font = `700 ${line.size}px ${DISPLAY}`; c.fillText(line.text, 0, 0); c.restore();
+  });
+  c.letterSpacing = '0px';
+  stampWear(c, w, h, wear);
+  return canvas;
+}
+function mortgageStampMask(lang, wear) {
+  const w = 420, h = 112, [canvas, c] = makeCanvas(w, h), word = lang === 'tr' ? 'İPOTEKLİ' : 'MORTGAGED';
+  stampBox(c, w, h, 8, 2.5);
+  const line = stampLine(c, word, 64, 330);
+  c.save(); c.translate(w / 2, h / 2 + 3); c.scale(line.squeeze, 1); c.letterSpacing = '6px'; c.font = `700 ${line.size}px ${DISPLAY}`; c.fillText(word, 0, 0); c.restore();
+  c.letterSpacing = '0px';
+  stampWear(c, w, h, wear + 11);
+  return canvas;
+}
+
 function glowCanvas(round) {
   const [canvas, c] = makeCanvas(256, 256);
   if (round) {
@@ -556,7 +637,7 @@ export class BoardScene {
 
   async init() {
     // The board is printed once, so its fonts and the city map must be here first.
-    await Promise.all([...[`700 40px ${SANS}`, `600 40px ${SANS}`, `500 40px ${MONO}`, ...MAP_FONTS].map(font => document.fonts?.load(font).catch(() => {})), mapReady]);
+    await Promise.all([...[`700 40px ${SANS}`, `600 40px ${SANS}`, `500 40px ${MONO}`, `700 40px ${DISPLAY}`, ...MAP_FONTS].map(font => document.fonts?.load(font).catch(() => {})), mapReady]);
     this.renderer = new THREE.WebGPURenderer({ antialias: true, powerPreference: 'high-performance' });
     await this.renderer.init();
     if (this.destroyed) { this.renderer.dispose(); return; }
@@ -832,7 +913,7 @@ export class BoardScene {
       const hit = new THREE.Mesh(new THREE.BoxGeometry(w, .06, d), hidden); hit.position.set(at.x, TOP, at.z); hit.userData.space = square.index; hit.userData.ownGeometry = true;
       this.board.add(hit);
       const buildings = new THREE.Group(); buildings.position.set(at.x, 0, at.z); buildings.rotation.y = tileYaw(square.index); this.board.add(buildings);
-      this.tiles.push({ hit, buildings, houses: 0, chip: null, size: [w, d] });
+      this.tiles.push({ hit, buildings, houses: 0, stamp: null, size: [w, d] });
     }
     this.selection = this.frameMesh('#f3c969', 1);
     this.selection.material.opacity = .55;
@@ -1028,21 +1109,31 @@ export class BoardScene {
     }
   }
 
-  ownerChip(index, owner, mortgaged) {
+  ownerStamp(index, owner, mortgaged) {
     const tile = this.tiles[index];
-    tile.chip?.removeFromParent(); tile.chip = null;
+    tile.stamp?.removeFromParent(); tile.stamp = null;
     if (!owner) return;
-    // A band in the owner's colour along the outer edge of the space, like a strip of coloured card let into the
-    // board: matte, so the lamp leaves no shine along it, and lit a little from within so it keeps its colour from
-    // across the table and at night; grey and unlit while mortgaged.
-    const color = mortgaged ? '#6f6a62' : owner.color || '#69817a';
-    // A plain box, not a rounded one: a rounded box this thin smooths its normals across the whole top face, which
-    // shades as a pinched star with a hot spot in the middle.
-    const chip = this.shape(this.board, 'BoxGeometry', [.94, .028, .24], this.physical(color, { roughness: .92, specularIntensity: .15, envMapIntensity: .25, emissive: color, emissiveIntensity: mortgaged ? 0 : .3 }), [0, 0, 0]);
-    chip.castShadow = false;
-    const at = pointAt(index), yaw = tileYaw(index), out = CORNER / 2 - .13;
-    chip.position.set(at.x + Math.sin(yaw) * out, TOP + .013, at.z + Math.cos(yaw) * out); chip.rotation.y = yaw;
-    tile.chip = chip;
+    // Stamped in the empty middle of the space, between its name and its price, as ink on the print: no shine of
+    // its own and no glow, so it lights like the rest of the board by day and by night. Every space is stamped by
+    // hand, a little crooked and a little off its middle, the same way each time it is drawn. Under a mortgage the
+    // owner's stamp sits higher and fainter, and the red one goes across below it.
+    const lang = this.options.lang === 'tr' ? 'tr' : 'en', wear = index % 3, color = owner.color || '#69817a';
+    let seed = 4219 + index * 104729;
+    const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const turn = rand() < .5 ? -1 : 1, tilt = turn * (.02 + rand() * .07), dx = (rand() - .5) * .07, dz = (rand() - .5) * .09;
+    const stamp = new THREE.Group(), at = pointAt(index); stamp.position.set(at.x, TOP + .0016, at.z); stamp.rotation.y = tileYaw(index) + PI;
+    // In the group the middle of the board is +z and the outer edge -z; the print reads from the outer edge.
+    const ink = (key, draw, w, h, tint, opacity, x, z, angle, order) => {
+      if (!this.textures.has(key)) this.textures.set(key, toTexture(draw(), false));
+      const mask = this.textures.get(key);
+      const geometry = this.geometry(`stamp${w}:${h}`, () => new THREE.PlaneGeometry(w / STAMP_PX, h / STAMP_PX));
+      const material = this.material(['stamp', mask.uuid, tint, opacity].join('|'), () => new THREE.MeshStandardMaterial({ color: tint, alphaMap: mask, opacity, roughness: .62, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+      const mesh = this.mesh(stamp, geometry, material, [x, order * .0004, z], false); mesh.rotation.set(-PI / 2, 0, PI + angle); mesh.renderOrder = order;
+    };
+    ink(['stamp', owner.name, lang, wear].join('|'), () => ownerStampMask(owner.name, lang, wear), 560, 300, color, mortgaged ? .74 : 1, dx, (mortgaged ? -.2 : -.255) + dz * (mortgaged ? .5 : 1), tilt, 1);
+    if (mortgaged) ink(['mortgage', lang, wear].join('|'), () => mortgageStampMask(lang, wear), 420, 112, RED, .95, (rand() - .5) * .08, -.45 + (rand() - .5) * .04, -turn * (.03 + rand() * .06), 2);
+    this.board.add(stamp);
+    tile.stamp = stamp;
   }
 
   // One of the materials a piece can be made of (PIECE_MATERIALS in cosmetics.js), in three tones: the material
@@ -1813,13 +1904,13 @@ export class BoardScene {
     this.placeTokens();
     this.syncLabels(players);
     for (const square of BOARD) {
-      // A space no longer in the game (e.g. after leaving to the lobby) still gets its chip and buildings cleared.
-      if (!(square.index in view.owners) && !this.tiles[square.index].chipKey && !this.tiles[square.index].houses) continue;
+      // A space no longer in the game (e.g. after leaving to the lobby) still gets its stamp and buildings cleared.
+      if (!(square.index in view.owners) && !this.tiles[square.index].stampKey && !this.tiles[square.index].houses) continue;
       const houses = view.houses[square.index] || 0;
       if (this.tiles[square.index].houses !== houses) this.rebuildBuildings(square.index, houses);
       const owner = players.find(p => p.id === view.owners[square.index]);
-      const chipKey = (owner?.id || '') + (view.mortgaged[square.index] ? 'm' : '');
-      if (this.tiles[square.index].chipKey !== chipKey) { this.tiles[square.index].chipKey = chipKey; this.ownerChip(square.index, owner, view.mortgaged[square.index]); }
+      const stampKey = owner ? [owner.id, owner.name, owner.color, view.mortgaged[square.index] ? 'm' : '', this.options.lang].join('|') : '';
+      if (this.tiles[square.index].stampKey !== stampKey) { this.tiles[square.index].stampKey = stampKey; this.ownerStamp(square.index, owner, view.mortgaged[square.index]); }
     }
     const viewer = Math.max(0, players.findIndex(p => p.id === this.options.viewer));
     const seated = new Set(), seats = this.seats();
@@ -1973,7 +2064,7 @@ export class BoardScene {
           finish: () => { const token = entry(); if (!left) { left = true; this.settleTokens(event.playerId, null, event.path.at(-1)); } if (!arrived) { arrived = true; this.settleTokens(event.playerId, event.path.at(-1)); } if (!token) return; token.moving = false; token.mesh.rotation.z = 0; token.mesh.rotation.x = 0; if (points.length) token.mesh.position.copy(points.at(-1)); },
         };
       }
-      case 'land': case 'own': case 'rentFree': case 'unsold': case 'declined': case 'auction':
+      case 'land': case 'own': case 'rentFree': case 'unsold': case 'declined': case 'auction': case 'reveal':
         return { begin: () => this.pulse(event.space ?? event.property, event.type === 'rentFree' ? '#9fd6a0' : '#ffd27a', Math.max(700, duration)) };
       case 'jail': case 'jailStay':
         return { begin: () => { if (event.type === 'jail') { view.jail[event.playerId] = true; view.positions[event.playerId] = 10; this.settleTokens(); } this.pulse(10, '#ff6a5a', 900); this.express(event.playerId, 'sad', 2400); } };
@@ -1982,7 +2073,7 @@ export class BoardScene {
       case 'card': return this.cardHandler(event, duration);
       case 'pay': return this.payHandler(event, duration);
       case 'buy': return this.deedFlight(event.playerId, event.property, duration);
-      case 'bid': return { begin: () => this.express(event.playerId, 'think', 1200) };
+      case 'bid': case 'sealed': return { begin: () => this.express(event.playerId, 'think', 1200) };
       case 'debt': return { begin: () => this.express(event.playerId, 'surprised', 1800) };
       case 'build': case 'sell':
         return { begin: () => { view.houses[event.property] = event.houses; this.rebuildBuildings(event.property, event.houses, event.type === 'build'); this.pulse(event.property, '#ffd27a', 700); if (event.type === 'build') this.express(event.playerId, 'happy'); } };

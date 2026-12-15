@@ -17,9 +17,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Fraunces:ital,wght@1,600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./game.css?v=20261213-12">
+  <link rel="stylesheet" href="./game.css?v=20261213-24">
   <script type="importmap">{"imports":{"three/webgpu":"./vendor/three.webgpu.js","three/tsl":"./vendor/three.tsl.js"}}</script>
-  <script type="module" src="./app.js?v=20261213-12"></script>
+  <script type="module" src="./app.js?v=20261213-24"></script>
 </head>
 <body class="ix" data-screen="home">
 <div id="stage">
@@ -28,6 +28,7 @@
   <div id="scene-loading" class="scene-loading"><span class="spinner" aria-hidden="true"></span><span>Setting the table</span></div>
 </div>
 <div id="hud">
+  <section id="hud-music" aria-label="Music player"></section>
   <div id="hud-left">
     <nav id="hud-menu" aria-label="Game menu"></nav>
     <aside id="drawer" hidden></aside>
@@ -37,6 +38,8 @@
     <div id="hud-cam" aria-label="Camera"></div>
     <section id="hud-chat" aria-label="Table talk"></section>
   </div>
+  <div id="ledger-scrim" data-action="close-drawer" hidden></div>
+  <section id="ledger" aria-label="Deeds" hidden></section>
   <div id="hud-scrim" data-action="close-deed" hidden></div>
   <section id="hud-deed" aria-label="Board space" hidden></section>
   <section id="hud-card" aria-label="Drawn card" aria-live="polite" hidden></section>
