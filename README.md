@@ -22,9 +22,13 @@ To change the colors, open the debug panel with `?debug` on any URL (for example
 
 The ribbon pauses off screen and shows a still frame when reduced motion is on. Text never sits on it: each page has a `.ribbon` slot, and the band stays inside.
 
+## Words
+
+All page text lives in `assets/site.js`, in English and Turkish. Keep it plain: short sentences, common words, one idea at a time, the most useful thing first.
+
 ## Games
 
-The Games tab at `/games/` is the single entry point for both games. It shares the portfolio's theme and language preferences and lists player counts, modes, and direct play links. Secret Hitler uses the same site navigation and game switcher, styled in `assets/games.css`; Istanbul Exchange fills the screen and keeps its own look. Games are kept out of the project catalog; the homepage and Projects page point to the collection.
+The Games tab at `/games/` is the single entry point for both games. It shares the portfolio's theme and language preferences and lists player counts, modes, and direct play links. Secret Hitler uses the same site navigation and game switcher, styled in `assets/games.css`; Istanbul Exchange fills the screen and keeps its own look. Games are kept out of the project catalog; the homepage points to the collection.
 
 Existing play URLs remain `/monopoly/` and `/secret-hitler/`, so saved links and room invitations continue to work. Game engines, room protocols, and assets stay in their existing directories.
 
@@ -51,8 +55,8 @@ Keep HTTPS enabled in GitHub Pages. Room signaling and WebRTC connectivity depen
 ## Structure
 
 - `index.html` - home: about, selected projects, contact
-- `projects/` - all projects, grouped by category; published repos are pulled live from the GitHub API, unpublished ones come from the catalog in `assets/site.js`
-- `projects/<slug>/` - per-project case studies, each with an interactive canvas schematic (`demo.js`, vanilla JS, no dependencies)
+- `projects/` - all projects: "My own" and "At university". They come from the catalog in `assets/site.js`; new public GitHub repos are added by themselves, except forks and the names in `HIDDEN_REPOS`
+- `projects/<slug>/` - a page for HexCam and one for VR body tracking, each with an interactive canvas schematic (`demo.js`, vanilla JS, no dependencies)
 - `resume/` - inline SVG preview (`assets/resume-preview.svg`) + download link (`assets/resume.pdf`)
 - `games/` - shared collection page for both games
 - `secret-hitler/` - multiplayer social deduction game, official resources, and practice bots

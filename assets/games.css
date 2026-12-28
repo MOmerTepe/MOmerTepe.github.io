@@ -16,8 +16,7 @@
 .game-card-body { display: flex; flex: 1; flex-direction: column; align-items: flex-start; padding-top: 22px; }
 .game-card h2 { margin: 0; font: 500 clamp(30px, 3.6vw, 48px)/1.05 var(--sans); letter-spacing: -.045em; }
 .game-card-meta { margin: 10px 0 0; font: 500 14px/1.5 var(--mono); color: var(--text3); }
-.game-description { margin: 16px 0 0; max-width: 34em; color: var(--text2); }
-.game-features { margin: 14px 0 26px; font: 500 14px/1.5 var(--mono); color: var(--text3); }
+.game-description { margin: 16px 0 26px; max-width: 34em; color: var(--text2); }
 .game-card .button { margin-top: auto; }
 .games-credit { margin: 40px 0 0; font-size: 15px; line-height: 1.6; color: var(--text3); }
 .games-guide ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px clamp(28px, 4vw, 56px); list-style: none; padding: 0; margin: 32px 0 0; }

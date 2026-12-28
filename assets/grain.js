@@ -219,7 +219,7 @@
     document.body.style.backgroundSize = N * g + 'px';
   }
 
-  // ---- bars: the color list run down the page, one color per row ----
+  // ---- bars: the color list run down the page, each row in its data-bar color (1-4) ----
   var bars = document.querySelector('.bars'), barsCanvas = null;
   function paintBars() {
     if (!bars) return;
@@ -231,8 +231,11 @@
       bars.insertBefore(barsCanvas, bars.firstChild);
     }
     var top = bars.getBoundingClientRect().top, bleed = 34;
-    var edges = [];
-    for (var i = 0; i < rows.length; i++) edges.push(rows[i].getBoundingClientRect().top - top + bleed);
+    var edges = [], color = [0];
+    for (var i = 0; i < rows.length; i++) {
+      edges.push(rows[i].getBoundingClientRect().top - top + bleed);
+      color.push(+rows[i].getAttribute('data-bar') || Math.min(i + 1, 4));
+    }
     edges.push(rows[rows.length - 1].getBoundingClientRect().bottom - top + bleed);
     barsCanvas.style.top = -bleed + 'px';
     var g = fit(barsCanvas, bars.clientWidth, edges[edges.length - 1] + bleed);
@@ -241,7 +244,7 @@
       var at = y * g + n * spread, k = 0;
       while (k <= last && at > edges[k]) k++;
       if (k === 0 || k > last) return 0;
-      return (Math.min(k, 4) + n * n * n * 0.16) / 5;
+      return (color[k] + n * n * n * 0.16) / 5;
     }, 5);
   }
 

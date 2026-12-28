@@ -1,4 +1,4 @@
-// Interactive schematic for the openteslacam case study, drawn as the v2 app:
+// Interactive sketch for the HexCam page:
 // layout tabs and the clock on top, six camera tiles of one simulated drive,
 // the vehicle-data strip below the video, then the timeline with its
 // telemetry lanes and markers. Every part reads the same clock `t`.
@@ -6,7 +6,7 @@
 (function () {
   'use strict';
 
-  var canvas = document.getElementById('otc-demo');
+  var canvas = document.getElementById('hex-demo');
   if (!canvas || !canvas.getContext) return;
   var ctx = canvas.getContext('2d');
   canvas.style.cursor = 'default';
