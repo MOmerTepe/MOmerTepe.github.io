@@ -350,17 +350,22 @@
 
   function isDark(theme) { return theme === 'dark' || (theme === 'system' && darkDevice.matches); }
 
-  // a visible theme change sweeps across the page
-  var themeChange = null;
+  // Changes the whole page at once, with a sweep of grain across it.
+  var lastSweep = null;
+  function sweepPage(change, how) {
+    if (!moving() || !document.startViewTransition) { change(); return; }
+    root.classList.remove('words', 'back');
+    how.concat('sweeping').forEach(function (name) { root.classList.add(name); });
+    var sweep = lastSweep = document.startViewTransition(change);
+    function done() { if (lastSweep === sweep) root.classList.remove('sweeping', 'words', 'back'); }
+    sweep.ready.catch(function () {});  // a newer click replaced this one
+    sweep.finished.then(done, done);
+  }
+
   function setTheme(theme) {
     var same = isDark(theme) === isDark(state.theme);
     state.theme = theme;  // set now, so a second quick click compares with this one
-    if (same || !moving() || !document.startViewTransition) { switchTheme(); return; }
-    root.classList.add('theming');
-    var change = themeChange = document.startViewTransition(switchTheme);
-    function done() { if (themeChange === change) root.classList.remove('theming'); }
-    change.ready.catch(function () {});  // a newer click replaced this one
-    change.finished.then(done, done);
+    if (same) switchTheme(); else sweepPage(switchTheme, []);
   }
 
   function switchTheme() {
@@ -374,7 +379,13 @@
   }
 
   function setLang(lang) {
+    var same = lang === state.lang;
     state.lang = lang;
+    if (same) switchLang(); else sweepPage(switchLang, lang === 'en' ? ['words', 'back'] : ['words']);
+  }
+
+  function switchLang() {
+    var lang = state.lang;
     document.documentElement.lang = lang;
     try { localStorage.setItem('omt-lang', lang); } catch (e) {}
     render();

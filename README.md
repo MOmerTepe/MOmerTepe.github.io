@@ -24,7 +24,7 @@ The ribbon pauses off screen. Text never sits on it: each page has a `.ribbon` s
 
 ## Motion
 
-Everything appears and changes through one effect: an edge of grain that sweeps across it (`sweep` in `assets/site.css`). Titles, project bars, button hovers and the theme change all use it. Paragraphs never move.
+Everything appears and changes through one effect: an edge of grain that sweeps across it (`sweep` in `assets/site.css`). Titles, project bars, button hovers, and changing the theme or language all use it. Paragraphs never move.
 
 On the first visit to the home page in a tab, the ribbon fills the screen for about two seconds, then settles into its place (`open()` in `assets/grain.js`). A click, a key or a scroll skips it. The debug panel can play it again.
 

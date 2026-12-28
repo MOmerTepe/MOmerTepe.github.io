@@ -65,7 +65,7 @@
   mask-position: 0 0, calc(var(--p) * 100% + var(--p) * 2 * var(--edge) - var(--edge)) 0;
   mask-repeat: no-repeat, repeat-y;
 }
-::view-transition-new(root) { /* on its own: browsers without it drop the whole rule */
+::view-transition-old(root), ::view-transition-new(root) { /* on their own: browsers without them drop the whole rule */
   mask-size: max(0px, var(--p) * (100% + var(--edge)) - var(--edge) + 2px) 100%, var(--edge) calc(128px * var(--grain-size));
   mask-position: 0 0, calc(var(--p) * 100% + var(--p) * 2 * var(--edge) - var(--edge)) 0;
   mask-repeat: no-repeat, repeat-y;
@@ -84,17 +84,24 @@ html:not(.move)::view-transition-group(*), html:not(.move)::view-transition-old(
 .opened :is(.top, main > :not(.display, .ribbon), .page > footer, .consent, #debug-panel) { animation: arrive .5s both; }
 
 /* From page to page the ribbon and the top row glide; the rest cross-fades.
-   A theme change sweeps over the whole page instead. */
+   Changing the theme or the language sweeps over the whole page instead. */
 @media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
-html:not(.theming) .ribbon { view-transition-name: ribbon; }
-html:not(.theming) .top { view-transition-name: top; }
+html:not(.sweeping) .ribbon { view-transition-name: ribbon; }
+html:not(.sweeping) .top { view-transition-name: top; }
 ::view-transition { pointer-events: none; } /* clicks still land while it plays */
 ::view-transition-group(*) { animation-duration: .45s; animation-timing-function: var(--ease); }
 /* the old page is gone before the new one comes in, so their text never overlaps */
 ::view-transition-old(root), ::view-transition-old(top) { animation-duration: .14s; }
 ::view-transition-new(root) { animation-duration: .3s; animation-delay: .12s; }
-.theming::view-transition-old(root) { animation: none; }
-.theming::view-transition-new(root) { animation: sweep .8s ease-in-out 0s; mix-blend-mode: normal; }
+.sweeping::view-transition-old(root) { animation: none; }
+.sweeping::view-transition-new(root) { animation: sweep .8s ease-in-out 0s; mix-blend-mode: normal; }
+/* back to English runs the other way: the old page is wiped off from the right */
+.sweeping.back::view-transition-old(root) { z-index: 1; animation: sweep .8s ease-in-out 0s reverse both; mix-blend-mode: normal; }
+.sweeping.back::view-transition-new(root) { animation: none; }
+/* the language buttons stay out of the sweep, so their line can slide at once */
+.words .lang { view-transition-name: lang; }
+.words::view-transition-old(lang) { display: none; }
+.words::view-transition-new(lang) { animation: none; }
 
 html { scrollbar-gutter: stable; } /* pages with and without a scrollbar stay aligned */
 html, body { margin: 0; padding: 0; }
@@ -156,6 +163,20 @@ p { text-wrap: pretty; }
 }
 :is(.toggle-row button, .site-nav a, .game-switcher a):hover { color: var(--accent); background-size: 100% 2px; }
 :is(.toggle-row button, .site-nav a, .game-switcher a).active { color: var(--text); background-size: 100% 2px; }
+.toggle-row.lang { position: relative; }
+.toggle-row.lang button { background: none; }
+.lang::after { /* one line for both languages; it stretches across, then lets go */
+  content: "";
+  position: absolute;
+  bottom: 1px;
+  left: 0;
+  right: calc(50% + 7px);
+  height: 2px;
+  background: var(--text);
+}
+:root:lang(tr) .lang::after { left: calc(50% + 7px); right: 0; }
+.words .lang::after { transition: left .3s var(--ease), right .6s var(--ease); }
+.words:lang(tr) .lang::after { transition: left .6s var(--ease), right .3s var(--ease); }
 .toggle-row button:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 /* Hairline between the professional pages and the personal ones. */
 .site-nav a[href="/games/"] { position: relative; margin-left: 20px; }
