@@ -12,11 +12,11 @@
   <meta property="og:url" content="https://omertepe.com/">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <script>try{var s=localStorage.getItem('omt-theme');if(s==='light'||s==='dark')document.documentElement.style.colorScheme=s;var g=JSON.parse(localStorage.getItem('omt-grain-v1'));if(g)document.documentElement.style.cssText+=g.css;}catch(e){}</script>
+  <script>(function(d,m){try{m=localStorage.getItem('omt-motion')||m;var s=localStorage.getItem('omt-theme');if(s==='light'||s==='dark')d.style.colorScheme=s;var g=JSON.parse(localStorage.getItem('omt-grain-v1'));if(g)d.style.cssText+=g.css;}catch(e){}if(m==='on')d.className='move';try{if(m==='on'&&!sessionStorage.getItem('omt-opening')){sessionStorage.setItem('omt-opening','1');d.className='move opening';}}catch(e){}})(document.documentElement,matchMedia('(prefers-reduced-motion: reduce)').matches?'off':'on')</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Host+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/assets/site.css?v=20261228-2">
+  <link rel="stylesheet" href="/assets/site.css?v=20261228-3">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -31,7 +31,7 @@
     ]
   }
   </script>
-  <script defer src="/assets/grain.js?v=20261228-2"></script>
+  <script defer src="/assets/grain.js?v=20261228-3"></script>
 </head>
 <body data-page="home">
 <div class="page">
@@ -64,8 +64,7 @@
 
     <section aria-labelledby="about-heading">
       <h2 class="visually-hidden" id="about-heading" data-i18n="aboutH"></h2>
-      <p class="lead" data-i18n="aboutP1"></p>
-      <p class="about-more"><span data-i18n="aboutP2a"></span><a class="body-link" href="https://hexcam.app/" target="_blank" rel="noopener">HexCam</a><span data-i18n="aboutP2b"></span></p>
+      <p class="lead"><span data-i18n="aboutP1"></span><br><span data-i18n="aboutP2"></span></p>
     </section>
 
     <div class="projects-head block">
@@ -112,6 +111,6 @@
   </footer>
 
 </div>
-<script src="/assets/site.js?v=20261228-2"></script>
+<script src="/assets/site.js?v=20261228-3"></script>
 </body>
 </html>

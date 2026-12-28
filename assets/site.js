@@ -87,14 +87,13 @@
       title404: '404 · Ömer Tepe',
       titleHex: 'HexCam · Ömer Tepe',
       titleVrp: 'VR body tracking · Ömer Tepe',
-      tagline: 'Engineering student · Istanbul',
+      tagline: 'Istanbul',
       themeSystem: 'system', themeLight: 'light', themeDark: 'dark',
       navHome: 'home', navProjects: 'projects', navResume: 'resume', navGames: 'games',
 
       aboutH: 'About',
-      aboutP1: 'I study electrical and electronics engineering at Istanbul Bilgi University. I focus on computer vision.',
-      aboutP2a: "I build things to fix problems I run into. After a small car accident, I had to check several dashcam videos at once. Tesla's app made that hard. That's how ",
-      aboutP2b: ' started.',
+      aboutP1: 'Electrical and electronics engineering student',
+      aboutP2: '@ Istanbul Bilgi University',
       featuredH: 'Projects',
       allProjects: 'all projects →',
       gamesHomeText: 'Two free games to play with friends.',
@@ -174,6 +173,8 @@
       consentYes: 'yes, count me',
       consentNo: 'no thanks',
       privacyLink: 'privacy',
+      motionOff: 'stop animations',
+      motionOn: 'play animations',
       footerLoc: 'Istanbul',
       months: ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
     },
@@ -185,14 +186,13 @@
       title404: '404 · Ömer Tepe',
       titleHex: 'HexCam · Ömer Tepe',
       titleVrp: 'VR vücut takibi · Ömer Tepe',
-      tagline: 'Mühendislik öğrencisi · İstanbul',
+      tagline: 'İstanbul',
       themeSystem: 'sistem', themeLight: 'açık', themeDark: 'koyu',
       navHome: 'ana sayfa', navProjects: 'projeler', navResume: 'özgeçmiş', navGames: 'oyunlar',
 
       aboutH: 'Hakkında',
-      aboutP1: 'İstanbul Bilgi Üniversitesi’nde elektrik-elektronik mühendisliği okuyorum. Bilgisayarlı görü üzerine çalışıyorum.',
-      aboutP2a: 'Karşılaştığım sorunları çözmek için bir şeyler yapıyorum. Küçük bir trafik kazasından sonra birkaç kamera videosuna aynı anda bakmam gerekti. Tesla’nın uygulaması bunu zorlaştırıyordu. ',
-      aboutP2b: ' böyle başladı.',
+      aboutP1: 'Elektrik-elektronik mühendisliği öğrencisi',
+      aboutP2: '@ İstanbul Bilgi Üniversitesi',
       featuredH: 'Projeler',
       allProjects: 'tüm projeler →',
       gamesHomeText: 'Arkadaşlarla oynamak için iki ücretsiz oyun.',
@@ -272,6 +272,8 @@
       consentYes: 'evet, say',
       consentNo: 'hayır',
       privacyLink: 'gizlilik',
+      motionOff: 'animasyonları durdur',
+      motionOn: 'animasyonları oynat',
       footerLoc: 'İstanbul',
       months: ['Oca','Şub','Mar','Nis','May','Haz','Tem','Ağu','Eyl','Eki','Kas','Ara']
     }
@@ -300,8 +302,69 @@
     document.documentElement.style.colorScheme = theme === 'system' ? 'light dark' : theme;
   }
 
+  // ---- motion: on unless the device asks for less, or the footer switch is off.
+  // The head script sets the class before first paint; everything else reads it.
+  var root = document.documentElement;
+  var lessMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var darkDevice = window.matchMedia('(prefers-color-scheme: dark)');
+
+  function moving() { return root.classList.contains('move'); }
+
+  function setMotion(on) {
+    root.classList.toggle('move', on);
+    root.classList.remove('opening', 'opened');
+    document.dispatchEvent(new CustomEvent('omt:motion'));
+    render();
+  }
+
+  // Headings and pictures below the fold sweep in once, when they come into view.
+  function initReveal() {
+    if (!moving() || !window.IntersectionObserver) return;
+    var watch = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (!e.isIntersecting) return;
+        watch.unobserve(e.target);
+        e.target.classList.replace('wait', 'sweep');
+        e.target.addEventListener('animationend', function () { e.target.classList.remove('sweep'); }, { once: true });
+      });
+    }, { rootMargin: '0px 0px -8% 0px' });
+    document.querySelectorAll('.section-h, .bars, .stats, .demo-box, .game-art, .contact-mail, .resume-embed').forEach(function (el) {
+      if (el.getBoundingClientRect().top < window.innerHeight) return;
+      el.classList.add('wait');
+      watch.observe(el);
+    });
+  }
+
+  // A trailing arrow gets its own element, so it can move and isn't read aloud.
+  function setText(node, text) {
+    var m = /^(.*\S)\s+([→↗↓])$/.exec(text || '');
+    node.textContent = m ? m[1] + '\u00a0' : text;
+    if (!m) return;
+    var arrow = document.createElement('span');
+    arrow.className = 'arrow';
+    arrow.setAttribute('aria-hidden', 'true');
+    arrow.setAttribute('data-to', m[2]);
+    arrow.textContent = m[2];
+    node.appendChild(arrow);
+  }
+
+  function isDark(theme) { return theme === 'dark' || (theme === 'system' && darkDevice.matches); }
+
+  // a visible theme change sweeps across the page
+  var themeChange = null;
   function setTheme(theme) {
-    state.theme = theme;
+    var same = isDark(theme) === isDark(state.theme);
+    state.theme = theme;  // set now, so a second quick click compares with this one
+    if (same || !moving() || !document.startViewTransition) { switchTheme(); return; }
+    root.classList.add('theming');
+    var change = themeChange = document.startViewTransition(switchTheme);
+    function done() { if (themeChange === change) root.classList.remove('theming'); }
+    change.ready.catch(function () {});  // a newer click replaced this one
+    change.finished.then(done, done);
+  }
+
+  function switchTheme() {
+    var theme = state.theme;
     applyTheme(theme);
     try {
       if (theme === 'system') localStorage.removeItem('omt-theme');
@@ -358,7 +421,7 @@
     if (isCatalog && entry.url) {
       var more = document.createElement('span');
       more.className = 'repo-more';
-      more.textContent = t.writeupLabel;
+      setText(more, t.writeupLabel);
       desc.appendChild(more);
     }
 
@@ -419,7 +482,7 @@
 
     var nodes = document.querySelectorAll('[data-i18n]');
     for (var i = 0; i < nodes.length; i++) {
-      nodes[i].textContent = t[nodes[i].getAttribute('data-i18n')];
+      setText(nodes[i], t[nodes[i].getAttribute('data-i18n')]);
     }
 
     var copyright = $('copyright');
@@ -438,6 +501,9 @@
     $('theme-system').classList.toggle('active', state.theme === 'system');
     $('theme-light').classList.toggle('active', state.theme === 'light');
     $('theme-dark').classList.toggle('active', state.theme === 'dark');
+
+    var motionSwitch = $('motion-switch');
+    if (motionSwitch) motionSwitch.textContent = moving() ? t.motionOff : t.motionOn;
 
     if (page === 'home') renderFeatured(t);
     if (page === 'projects') renderProjectsPage(t);
@@ -560,6 +626,24 @@
     padForConsent();
   }
 
+  function initMotion() {
+    var footer = document.querySelector('footer');
+    var button = document.createElement('button');
+    button.className = 'privacy-link';
+    button.id = 'motion-switch';
+    button.addEventListener('click', function () {
+      var on = !moving();
+      try { localStorage.setItem('omt-motion', on ? 'on' : 'off'); } catch (e) {}
+      setMotion(on);
+    });
+    footer.insertBefore(button, footer.lastElementChild);
+    lessMotion.addEventListener('change', function () {
+      var choice = null;
+      try { choice = localStorage.getItem('omt-motion'); } catch (e) {}
+      if (!choice) setMotion(!lessMotion.matches);
+    });
+  }
+
   function initPrivacy() {
     // assemble the contact email at runtime so plain-HTML harvesters miss it
     var email = $('email-link');
@@ -605,7 +689,9 @@
   $('theme-light').addEventListener('click', function () { setTheme('light'); });
   $('theme-dark').addEventListener('click', function () { setTheme('dark'); });
 
-  initPrivacy(); // before render(), which fills in the footer link's text
+  initMotion(); // both before render(), which fills in their text
+  initPrivacy();
   render();
+  initReveal();
   if (page === 'projects') fetchRepos();
 })();

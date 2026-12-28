@@ -93,8 +93,8 @@
   var ink = '#1a1a18';
   var panelW = 0;  // width of each column of camera tiles; 0 on narrow screens
 
-  var reduced = false;
-  try { reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+  function still() { return !document.documentElement.classList.contains('move'); }
+  var reduced = still();
 
   var t = reduced ? 14.5 : 0;
   var dragging = false, lastInteract = -1e9;
@@ -474,6 +474,7 @@
     if (mq.addEventListener) mq.addEventListener('change', sampleInk);
     else if (mq.addListener) mq.addListener(sampleInk);
   } catch (e) {}
+  document.addEventListener('omt:motion', function () { reduced = still(); });
   document.addEventListener('visibilitychange', function () { pageVisible = !document.hidden; });
   if (window.IntersectionObserver) {
     new IntersectionObserver(function (entries) {

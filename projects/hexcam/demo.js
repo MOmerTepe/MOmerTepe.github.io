@@ -69,8 +69,8 @@
 
   var W = 0, H = 0, dpr = 1;
   var ink = '#1a1a18';
-  var reduced = false;
-  try { reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+  function still() { return !document.documentElement.classList.contains('move'); }
+  var reduced = still();
   var t = reduced ? 7.4 : 0;
   var layout = 0, userPicked = false, tabRects = [];
   var scrubbing = false, lastInteract = -1e9;
@@ -379,6 +379,7 @@
     if (mq.addEventListener) mq.addEventListener('change', onScheme);
     else if (mq.addListener) mq.addListener(onScheme);
   } catch (e) {}
+  document.addEventListener('omt:motion', function () { reduced = still(); });
   document.addEventListener('visibilitychange', function () { pageVisible = !document.hidden; });
   if (window.IntersectionObserver) {
     new IntersectionObserver(function (entries) {

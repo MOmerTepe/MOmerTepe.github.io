@@ -4,6 +4,9 @@
 .game-art { position: relative; height: clamp(240px, 27vw, 360px); overflow: hidden; }
 .exchange-art { background: var(--c2); }
 .exchange-art svg { display: block; width: 100%; height: 100%; }
+.exchange-art .hop { transform-box: fill-box; transform-origin: 50% 100%; transition: transform .45s cubic-bezier(.3, 1.6, .5, 1); }
+.exchange-card:hover .pawn { transform: translateY(-14px); }
+.exchange-card:hover .die { transform: translateY(-8px) rotate(24deg); }
 .secret-art { background: var(--c5); }
 .secret-art-word { position: absolute; left: 7%; top: 9%; font: 500 clamp(40px, 5vw, 72px)/.94 var(--sans); letter-spacing: -.055em; color: var(--day); }
 .secret-art-word i { display: block; font-style: normal; color: var(--c1); }
@@ -29,9 +32,8 @@
 .game-shell .top { padding-inline: 0; }
 .game-collection-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 20px; padding: 12px 0; border-block: 1px solid var(--line2); font: 500 14px/1.45 var(--mono); }
 .game-switcher { display: flex; flex-wrap: wrap; gap: 0 22px; }
-.game-switcher a { padding: 8px 0; color: var(--text3); text-decoration: none; }
-.game-switcher a:hover { color: var(--accent); }
-.game-switcher a.active { color: var(--text); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
+.game-switcher a:not(:hover, .active) { color: var(--text3); }
+.game-switcher a { padding: 8px 0; text-decoration: none; }
 .game-collection-bar .text-button { margin: 0; white-space: nowrap; font-size: 14px; }
 
 @media (max-width: 720px) {

@@ -12,13 +12,13 @@
   <meta property="og:url" content="https://omertepe.com/games/">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <script>try{var s=localStorage.getItem('omt-theme');if(s==='light'||s==='dark')document.documentElement.style.colorScheme=s;var g=JSON.parse(localStorage.getItem('omt-grain-v1'));if(g)document.documentElement.style.cssText+=g.css;}catch(e){}</script>
+  <script>(function(d,m){try{m=localStorage.getItem('omt-motion')||m;var s=localStorage.getItem('omt-theme');if(s==='light'||s==='dark')d.style.colorScheme=s;var g=JSON.parse(localStorage.getItem('omt-grain-v1'));if(g)d.style.cssText+=g.css;}catch(e){}if(m==='on')d.className='move';})(document.documentElement,matchMedia('(prefers-reduced-motion: reduce)').matches?'off':'on')</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Host+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/assets/site.css?v=20261228-2">
-  <link rel="stylesheet" href="/assets/games.css?v=20261228-2">
-  <script defer src="/assets/grain.js?v=20261228-2"></script>
+  <link rel="stylesheet" href="/assets/site.css?v=20261228-3">
+  <link rel="stylesheet" href="/assets/games.css?v=20261228-3">
+  <script defer src="/assets/grain.js?v=20261228-3"></script>
 </head>
 <body data-page="games">
 <div class="page">
@@ -73,9 +73,9 @@
                 <path d="M168 160V140L177 131L186 140V160Z" fill="var(--c5)"/>
               </g>
               <ellipse cx="96" cy="196" rx="20" ry="8" fill="var(--c1)" stroke="none"/>
-              <path d="M80 192L89 154H103L112 192Q96 204 80 192Z" fill="var(--c4)" stroke-width="1.4"/>
-              <circle cx="96" cy="145" r="14" fill="var(--c4)" stroke-width="1.4"/>
-              <g transform="translate(346 44) rotate(14)"><rect width="46" height="46" rx="8" fill="var(--day)" stroke-width="1.4"/><g fill="var(--c1)" stroke="none"><circle cx="12" cy="12" r="3.4"/><circle cx="34" cy="12" r="3.4"/><circle cx="23" cy="23" r="3.4"/><circle cx="12" cy="34" r="3.4"/><circle cx="34" cy="34" r="3.4"/></g></g>
+              <g class="hop pawn"><path d="M80 192L89 154H103L112 192Q96 204 80 192Z" fill="var(--c4)" stroke-width="1.4"/>
+              <circle cx="96" cy="145" r="14" fill="var(--c4)" stroke-width="1.4"/></g>
+              <g class="hop die"><g transform="translate(346 44) rotate(14)"><rect width="46" height="46" rx="8" fill="var(--day)" stroke-width="1.4"/><g fill="var(--c1)" stroke="none"><circle cx="12" cy="12" r="3.4"/><circle cx="34" cy="12" r="3.4"/><circle cx="23" cy="23" r="3.4"/><circle cx="12" cy="34" r="3.4"/><circle cx="34" cy="34" r="3.4"/></g></g></g>
             </svg>
           </div>
           <div class="game-card-body">
@@ -114,6 +114,6 @@
   </footer>
 
 </div>
-<script src="/assets/site.js?v=20261228-2"></script>
+<script src="/assets/site.js?v=20261228-3"></script>
 </body>
 </html>

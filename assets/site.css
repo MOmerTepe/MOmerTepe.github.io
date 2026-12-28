@@ -20,6 +20,7 @@
   --grain-size: 1;
   --grain-spread: 0.2;
   --grain-page: 0.4;
+  --field: 0.5;
   --band: 0.4;
   --curve: 0.3;
   --wave: 9;
@@ -44,7 +45,57 @@
   --gutter: max(clamp(16px, 3.4vw, 44px), (100% - var(--page-w)) / 2);
   --measure: 62ch;
   --gap: clamp(72px, 10vw, 144px); /* between sections */
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  --edge: calc(160px * var(--grain-size)); /* width of the grain edge below */
 }
+/* Motion. Things appear and change the way the ribbon is drawn: an edge of
+   grain sweeps across them. --p runs from 0 (hidden) to 1 (all there); --sweep
+   (at the end of this file) is the edge. Paragraphs never move.
+   Nothing here runs unless <html> has the class "move": the head script leaves
+   it out for reduced motion, and the switch in the footer takes it off. */
+@property --p { syntax: '<number>'; inherits: false; initial-value: 1; }
+@keyframes sweep {
+  from { --p: 0; mask-image: linear-gradient(#000 0 0), var(--sweep); }
+  to { --p: 1; mask-image: linear-gradient(#000 0 0), var(--sweep); }
+}
+@keyframes arrive { from { opacity: 0; } to { opacity: 1; } }
+@keyframes rise { from { opacity: 0; transform: translateY(16px); } }
+.display, .sweep, .bars.sweep > *, .button::before {
+  mask-size: max(0px, var(--p) * (100% + var(--edge)) - var(--edge) + 2px) 100%, var(--edge) calc(128px * var(--grain-size));
+  mask-position: 0 0, calc(var(--p) * 100% + var(--p) * 2 * var(--edge) - var(--edge)) 0;
+  mask-repeat: no-repeat, repeat-y;
+}
+::view-transition-new(root) { /* on its own: browsers without it drop the whole rule */
+  mask-size: max(0px, var(--p) * (100% + var(--edge)) - var(--edge) + 2px) 100%, var(--edge) calc(128px * var(--grain-size));
+  mask-position: 0 0, calc(var(--p) * 100% + var(--p) * 2 * var(--edge) - var(--edge)) 0;
+  mask-repeat: no-repeat, repeat-y;
+}
+.move .display { animation: sweep .9s var(--ease) .1s backwards; }
+.move .sweep:not(.bars), .move .bars.sweep > * { animation: sweep 1s var(--ease) backwards; }
+.move .wait:not(.bars), .move .bars.wait > * { opacity: 0; }
+@media print { .move .wait, .move .bars.wait > * { opacity: 1 !important; } }
+html:not(.move) *, html:not(.move) ::before, html:not(.move) ::after { animation: none !important; transition: none !important; }
+html:not(.move)::view-transition-group(*), html:not(.move)::view-transition-old(*), html:not(.move)::view-transition-new(*) { animation: none !important; }
+
+/* The opening, once per visit on the home page: grain.js fills the screen with
+   the ribbon behind the name, then the rest arrives. The long delay is a safety
+   net: if the script never runs, the page shows by itself. */
+.opening :is(.top, main > :not(.display, .ribbon), .page > footer, .consent, #debug-panel) { opacity: 0; animation: arrive .4s 4s forwards; }
+.opened :is(.top, main > :not(.display, .ribbon), .page > footer, .consent, #debug-panel) { animation: arrive .5s both; }
+
+/* From page to page the ribbon and the top row glide; the rest cross-fades.
+   A theme change sweeps over the whole page instead. */
+@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
+html:not(.theming) .ribbon { view-transition-name: ribbon; }
+html:not(.theming) .top { view-transition-name: top; }
+::view-transition { pointer-events: none; } /* clicks still land while it plays */
+::view-transition-group(*) { animation-duration: .45s; animation-timing-function: var(--ease); }
+/* the old page is gone before the new one comes in, so their text never overlaps */
+::view-transition-old(root), ::view-transition-old(top) { animation-duration: .14s; }
+::view-transition-new(root) { animation-duration: .3s; animation-delay: .12s; }
+.theming::view-transition-old(root) { animation: none; }
+.theming::view-transition-new(root) { animation: sweep .8s ease-in-out 0s; mix-blend-mode: normal; }
+
 html { scrollbar-gutter: stable; } /* pages with and without a scrollbar stay aligned */
 html, body { margin: 0; padding: 0; }
 body {
@@ -53,6 +104,7 @@ body {
   overflow-x: clip;
 }
 body > * { image-rendering: auto; }
+body > .field { position: fixed; top: 0; left: 0; z-index: -1; image-rendering: pixelated; pointer-events: none; }
 ::selection { background: var(--accent); color: var(--bg); }
 a { color: inherit; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
@@ -98,13 +150,12 @@ p { text-wrap: pretty; }
 }
 .site-nav { display: flex; flex-wrap: wrap; gap: 0 22px; }
 .site-nav a { padding: 8px 0; text-decoration: none; color: var(--off); }
-.toggle-row button:hover, .site-nav a:hover { color: var(--accent); }
-.toggle-row button.active, .site-nav a.active {
-  color: var(--text);
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 6px;
+.toggle-row button, .site-nav a, .game-switcher a {
+  background: linear-gradient(currentColor 0 0) 0 calc(100% - 1px) / 0 2px no-repeat;
+  transition: background-size .35s var(--ease), color .2s;
 }
+:is(.toggle-row button, .site-nav a, .game-switcher a):hover { color: var(--accent); background-size: 100% 2px; }
+:is(.toggle-row button, .site-nav a, .game-switcher a).active { color: var(--text); background-size: 100% 2px; }
 .toggle-row button:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 /* Hairline between the professional pages and the personal ones. */
 .site-nav a[href="/games/"] { position: relative; margin-left: 20px; }
@@ -119,7 +170,8 @@ p { text-wrap: pretty; }
 
 /* Titles */
 .display {
-  margin: clamp(24px, 3vw, 44px) 0 0;
+  margin: calc(clamp(24px, 3vw, 44px) - .1em) 0 -.2em;
+  padding-block: .1em .2em; /* the sweep must not cut accents or tails */
   font: 500 clamp(56px, 10.7vw, 154px)/.94 var(--sans);
   letter-spacing: -.055em;
   text-indent: -.045em; /* optical: line the first letter up with the text */
@@ -127,7 +179,8 @@ p { text-wrap: pretty; }
 }
 .display.long { font-size: clamp(42px, 7.8vw, 112px); }
 .section-h {
-  margin: 0;
+  margin: 0 0 -.15em;
+  padding-bottom: .15em;
   font: 500 clamp(30px, 3.6vw, 48px)/1.05 var(--sans);
   letter-spacing: -.04em;
 }
@@ -152,19 +205,22 @@ p { text-wrap: pretty; }
 .ribbon.short { --scale: .56; }
 .ribbon canvas { position: absolute; left: 0; image-rendering: pixelated; }
 
-/* Links */
+/* Links. Arrows lean the way they point. */
+.arrow { display: inline-block; text-decoration: inherit; transition: transform .3s var(--ease); }
+a:hover .arrow[data-to="→"] { transform: translateX(5px); }
+a:hover .arrow[data-to="←"] { transform: translateX(-5px); }
+a:hover .arrow[data-to="↗"] { transform: translate(3px, -3px); }
+a:hover .arrow[data-to="↓"] { transform: translateY(4px); }
 .body-link {
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 4px;
   text-decoration-color: var(--line3);
+  transition: color .2s, text-decoration-color .2s;
 }
 .body-link:hover { color: var(--accent); text-decoration-color: currentColor; }
 .gh-link { font: 500 14px/1.45 var(--mono); padding: 8px 0; text-decoration: none; white-space: nowrap; }
 .gh-link:hover { color: var(--accent); }
-
-/* About */
-.about-more { margin: clamp(36px, 5vw, 72px) 0 0; max-width: 34em; }
 
 /* Projects */
 .block { margin-top: var(--gap); }
@@ -188,7 +244,9 @@ p { text-wrap: pretty; }
   font: 500 clamp(26px, 2.8vw, 38px)/1.05 var(--sans);
   letter-spacing: -.04em;
   overflow-wrap: anywhere;
+  transition: transform .4s var(--ease), color .2s;
 }
+a.repo-row:hover .repo-name { transform: translateX(.22em); }
 .repo-meta { font: 500 14px/1.45 var(--mono); color: var(--text3); }
 .repo-desc { margin: 0; max-width: var(--measure); color: var(--text2); text-wrap: pretty; }
 .repo-more { display: block; margin-top: 10px; font: 500 14px/1.45 var(--mono); }
@@ -211,7 +269,6 @@ a.repo-row:hover .repo-name { color: var(--accent); }
 .bars .repo-row[data-bar="4"] { color: var(--bar-ink-4); }
 .bars .repo-row[data-bar] :is(.repo-name, .repo-meta, .repo-desc) { color: inherit; }
 .bars .repo-name { font-size: clamp(34px, 5vw, 68px); letter-spacing: -.05em; }
-.bars a.repo-row:hover .repo-name { text-decoration: underline; text-decoration-thickness: .05em; text-underline-offset: .12em; }
 .bars .repo-row:focus-visible { outline: 3px solid currentColor; outline-offset: -26px; }
 
 /* Project groups */
@@ -227,8 +284,11 @@ a.repo-row:hover .repo-name { color: var(--accent); }
 .split p { margin: 0; max-width: var(--measure); }
 .split p + p { margin-top: 18px; }
 
-/* Buttons */
+/* Buttons: the second color sweeps in on hover */
 .button {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   display: inline-block;
   padding: 14px 20px;
   border: 0;
@@ -236,10 +296,22 @@ a.repo-row:hover .repo-name { color: var(--accent); }
   color: var(--bg);
   font: 500 14px/1.45 var(--mono);
   text-decoration: none;
+  transition: color .3s, transform .15s;
 }
-.button:hover { background: var(--text); }
+.button::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--text);
+  mask-image: linear-gradient(#000 0 0), var(--sweep);
+  --p: 0;
+  transition: --p .5s var(--ease);
+}
+.button:hover::before, .button:focus-visible::before { --p: 1; }
+.button:active { transform: translateY(2px); }
 .button.quiet { background: none; box-shadow: inset 0 0 0 1px var(--line3); color: var(--text); }
-.button.quiet:hover { box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent); }
+.button.quiet:is(:hover, :focus-visible) { color: var(--bg); }
 
 /* Contact */
 .contact-mail {
@@ -247,14 +319,16 @@ a.repo-row:hover .repo-name { color: var(--accent); }
   margin-top: 20px;
   font: 500 clamp(32px, 7.6vw, 112px)/1.05 var(--sans);
   letter-spacing: -.055em;
+  padding-bottom: .15em;
   text-decoration: none;
+  transition: color .2s;
 }
 .contact-mail:hover { color: var(--accent); }
 .contact-rows {
   display: flex;
   flex-wrap: wrap;
   gap: 18px clamp(32px, 6vw, 88px);
-  margin-top: clamp(28px, 4vw, 48px);
+  margin-top: clamp(20px, 3vw, 36px);
   font: 500 14px/1.45 var(--mono);
 }
 .contact-row { display: flex; flex-direction: column; gap: 6px; }
@@ -282,7 +356,7 @@ a.repo-row:hover .repo-name { color: var(--accent); }
 .crumb-row p:nth-child(2) { margin-right: auto; }
 .crumb-row a { color: inherit; text-decoration: none; }
 .crumb-row a:hover { color: var(--accent); }
-.crumb-row + .display { margin-top: 12px; }
+.crumb-row + .display { margin-top: calc(12px - .1em); }
 .stats {
   display: grid;
   grid-template-columns: repeat(4, auto);
@@ -314,6 +388,7 @@ a.repo-row:hover .repo-name { color: var(--accent); }
   color: var(--text);
   border: 1px solid var(--line2);
   font-family: var(--sans);
+  animation: rise .5s var(--ease);
 }
 .consent-inner { padding: 20px; }
 .consent-text { margin: 0; font-size: 15px; line-height: 1.5; color: var(--text2); }
@@ -324,6 +399,7 @@ a.repo-row:hover .repo-name { color: var(--accent); }
   padding: 10px 12px;
   font: 500 13px/1.45 var(--mono);
   box-shadow: inset 0 0 0 1px var(--line3);
+  transition: background-color .2s, color .2s;
 }
 .consent-actions button[aria-pressed="true"] { background: var(--accent); color: var(--bg); box-shadow: none; }
 .consent-actions button:hover { background: var(--text); color: var(--bg); }
@@ -341,7 +417,7 @@ a.repo-row:hover .repo-name { color: var(--accent); }
   color: var(--text3);
 }
 .page footer > * { padding: 8px 0; }
-.privacy-link { all: unset; cursor: pointer; }
+.privacy-link { all: unset; cursor: pointer; transition: color .2s; }
 .privacy-link:hover { color: var(--accent); }
 
 @media (max-width: 1080px) {
@@ -359,3 +435,6 @@ a.repo-row:hover .repo-name { color: var(--accent); }
   .split, .repo-row { grid-template-columns: minmax(0, 1fr); }
   .stats { grid-template-columns: repeat(2, auto); justify-content: start; column-gap: 48px; }
 }
+
+/* The grain edge: 160 x 128 grains, solid on the left, empty on the right. */
+:root { --sweep: url(data:image/png;base64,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); }

@@ -1,6 +1,8 @@
 // The site's palette and grain. Everything is derived from the five colors and
 // the few numbers in the palette block at the top of site.css:
-//   .ribbon  the animated gradient (one WebGL fragment shader)
+//   .ribbon  the animated gradient (one WebGL fragment shader); on the first
+//            visit it fills the screen, then settles into its place
+//   .field   color drifting through the page background
 //   .bars    static color bars behind the selected projects
 //   body     faint grain on the page itself
 // The color list is a ring. On dark pages it starts at the dark color; on light
@@ -15,8 +17,11 @@
   var TAU = Math.PI * 2;
   var SLOT = 1.54;              // .ribbon is this many bands tall (see site.css)
   var STILL = 4.6;              // phase of the first frame, and of the still one
-  var NUMBERS = ['grain-size', 'grain-spread', 'grain-page', 'band', 'curve', 'wave'];
+  var NUMBERS = ['grain-size', 'grain-spread', 'grain-page', 'field', 'band', 'curve', 'wave'];
   var root = document.documentElement;
+
+  // the head script (and the switch in the footer) decides whether things move
+  function motion() { return root.classList.contains('move'); }
 
   function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
@@ -140,6 +145,7 @@
     Array.from(root.style).forEach(function (n) { if (n.slice(0, 2) === '--') root.style.removeProperty(n); });
   }
   var sheet = readSheet();
+  if (saved) saved.settings = Object.assign(copy(sheet), saved.settings);  // saved before a setting existed
   var now = saved && valid(saved.settings) ? saved.settings : copy(sheet);
 
   function applyVars() {
@@ -148,7 +154,6 @@
 
   // ---- theme ----
   var darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
-  var stillQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   function isDark() {
     var cs = root.style.colorScheme;
     return cs === 'dark' || (cs !== 'light' && darkQuery.matches);
@@ -248,25 +253,51 @@
     }, 5);
   }
 
-  // ---- ribbon: shape first, grain moves the shape's number, color last ----
+  // One triangle over the whole canvas and a fragment shader. Null if WebGL is missing.
   var VERT = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
+  var HASH = 'float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}';
+  function shader(canvas, frag, names) {
+    var gl = canvas.getContext('webgl', { antialias: false, depth: false, premultipliedAlpha: true });
+    if (!gl) return null;
+    var prog = gl.createProgram(), loc = {};
+    [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, frag]].forEach(function (s) {
+      var sh = gl.createShader(s[0]);
+      gl.shaderSource(sh, s[1]);
+      gl.compileShader(sh);
+      gl.attachShader(prog, sh);
+    });
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
+    gl.useProgram(prog);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    var p = gl.getAttribLocation(prog, 'p');
+    gl.enableVertexAttribArray(p);
+    gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
+    names.forEach(function (n) { loc[n] = gl.getUniformLocation(prog, n); });
+    return { gl: gl, loc: loc };
+  }
+
+  // ---- ribbon: shape first, grain moves the shape's number, color last ----
   var FRAG = [
     'precision highp float;',
-    'uniform vec2 uRes;uniform float uMid,uBand,uAmp,uLen,uPhase,uSpread,uRoom;uniform vec3 uRing[6];',
-    'float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}',
+    'uniform vec2 uRes;uniform float uMid,uBand,uAmp,uLen,uPhase,uSpread,uRoom,uRow,uPullX,uPull;uniform vec3 uRing[6];',
+    HASH,
     'void main(){',
     '  vec2 c=floor(gl_FragCoord.xy);vec2 p=vec2(c.x+.5,uRes.y-c.y-.5);',
     // shape: one big wave and one smaller, faster wave
     '  float x=6.2831853*p.x/uLen;',
     '  float big=sin(x-uPhase),small=sin(x*2.3-uPhase*1.7+1.3);',
     '  float mid=uMid+uAmp*(.8*big+.2*small),band=uBand*(1.+.12*small);',
+    // it leans a little toward the mouse
+    '  float near=(p.x-uPullX)/(uBand*.9);mid+=uPull*exp(-near*near);',
     // near the text above and below, the band thins instead of running under it
     '  float soft=uBand*.14;',
     '  float d=mid-band*.5-(uMid-uRoom);float top=uMid-uRoom+.5*(d+sqrt(d*d+soft*soft));',
     '  d=uMid+uRoom-(mid+band*.5);float end=uMid+uRoom-.5*(d+sqrt(d*d+soft*soft));',
     '  float t=(p.y-top)/(end-top);',
     // surface: each grain picks a color from a little way up or down the list
-    '  t+=(hash(c)+hash(c+vec2(37.7,113.3))-1.)*uSpread;',
+    '  vec2 s=vec2(c.x,p.y-.5+uRow);t+=(hash(s)+hash(s+vec2(37.7,113.3))-1.)*uSpread;',
     '  if(t<=0.||t>=1.){gl_FragColor=vec4(0.);return;}',
     // color: OKLab between neighbors, then to sRGB
     '  vec3 k=uRing[0];t*=5.;',
@@ -278,42 +309,31 @@
     '}'
   ].join('\n');
 
+  if (saved && valid(saved.settings)) applyVars();
+  buildRing();
+
   var slot = document.querySelector('.ribbon');
   var ribbon = slot && (function () {
     var canvas, gl, loc, shape, phase = STILL, last = 0, raf = 0, inView = true;
+    var opening = 0;                          // when the opening began, 0 if it isn't playing
+    try { if (motion()) phase = parseFloat(sessionStorage.getItem('omt-wave')) || STILL; } catch (e) {}
+    var mouse = null, pull = 0, pullX = 0;    // mouse in page coordinates, and the lean it causes
 
     function start() {
       canvas = document.createElement('canvas');
       slot.textContent = '';
       slot.appendChild(canvas);
-      gl = canvas.getContext('webgl', { antialias: false, depth: false, premultipliedAlpha: true });
-      if (!gl) return;
-      var prog = gl.createProgram();
-      [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]].forEach(function (s) {
-        var sh = gl.createShader(s[0]);
-        gl.shaderSource(sh, s[1]);
-        gl.compileShader(sh);
-        gl.attachShader(prog, sh);
-      });
-      gl.linkProgram(prog);
-      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      var s = shader(canvas, FRAG, ['uRes', 'uMid', 'uBand', 'uAmp', 'uLen', 'uPhase', 'uSpread', 'uRoom', 'uRow', 'uPullX', 'uPull', 'uRing']);
+      if (!s) {
         // a used canvas can't switch to 2d, so the still fallback needs a new one
         gl = null;
         slot.replaceChild(document.createElement('canvas'), canvas);
         canvas = slot.firstChild;
         return;
       }
-      gl.useProgram(prog);
-      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-      var p = gl.getAttribLocation(prog, 'p');
-      gl.enableVertexAttribArray(p);
-      gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
-      loc = {};
-      ['uRes', 'uMid', 'uBand', 'uAmp', 'uLen', 'uPhase', 'uSpread', 'uRoom', 'uRing'].forEach(function (n) {
-        loc[n] = gl.getUniformLocation(prog, n);
-      });
-      canvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); cancelAnimationFrame(raf); raf = 0; });
+      gl = s.gl;
+      loc = s.loc;
+      canvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); land(); cancelAnimationFrame(raf); raf = 0; });
       canvas.addEventListener('webglcontextrestored', function () { start(); layout(); });
     }
 
@@ -321,22 +341,65 @@
     // above and below it always lies on the plain background.
     function layout() {
       var w = slot.clientWidth, h = slot.clientHeight;
-      if (!w || !h) return;
+      if (!w || !h || opening) return;
       var band = h / SLOT, amp = band * now.curve, spread = now['grain-spread'];
       var bleed = Math.ceil(band * spread);
+      canvas.style.position = '';
       canvas.style.top = -bleed + 'px';
       var g = fit(canvas, w, h + bleed * 2);
       shape = {
         mid: (h / 2 + bleed) / g, band: band / g, amp: amp / g, spread: spread,
         room: (h / 2 - band * spread * 0.7) / g,
-        len: Math.max(w * 1.7, band * 2.4) / g
+        len: Math.max(w * 1.7, band * 2.4) / g,
+        row: Math.round((slot.getBoundingClientRect().top + window.scrollY - bleed) / g)
       };
       draw();
       wake();
     }
 
+    // ---- the opening: color fills the screen from below, waits a moment behind
+    // the name, then settles into the slot. The same grains are used all the way.
+    var RISE = 850, HOLD = 1150, LAND = 2200;
+    function openingShape(ms) {
+      var W = root.clientWidth, H = window.innerHeight, g = grainPx();
+      var rise = 1 - Math.pow(1 - clamp(ms / RISE, 0, 1), 3);
+      var k = clamp((ms - HOLD) / (LAND - HOLD), 0, 1);
+      k = k * k * k * (k * (k * 6 - 15) + 10);
+      if (canvas.width !== Math.ceil(W / g) || canvas.height !== Math.ceil(H / g)) fit(canvas, W, H);
+      canvas.style.position = 'fixed';
+      canvas.style.top = '0';
+      var full = { mid: H * (0.7 + 1.25 * (1 - rise)) / g, band: H * 1.2 / g, amp: H * 0.07 / g, spread: 0.24, room: H * 3 / g, len: Math.max(W * 1.7, H) / g };
+      var s = { row: 0 };
+      Object.keys(full).forEach(function (n) { s[n] = full[n] + (shape[n] - full[n]) * k; });
+      s.mid = full.mid + (shape.mid + shape.row - full.mid) * k;
+      return s;
+    }
+    function open() {
+      if (!gl || !shape || !motion() || window.scrollY > 4) { land(); return; }
+      root.classList.add('opening');
+      opening = performance.now();
+      ['pointerdown', 'keydown', 'wheel', 'touchmove'].forEach(function (n) { window.addEventListener(n, land, { passive: true }); });
+      window.addEventListener('resize', land);
+      draw();
+      wake();
+    }
+    function show() {  // the rest of the page arrives while the ribbon is still settling
+      if (!root.classList.contains('opening')) return;
+      root.classList.remove('opening');
+      root.classList.add('opened');
+      setTimeout(function () { root.classList.remove('opened'); }, 1200);
+    }
+    function land() {
+      show();
+      if (!opening) return;
+      opening = 0;
+      ['pointerdown', 'keydown', 'wheel', 'touchmove', 'resize'].forEach(function (n) { window.removeEventListener(n, land); });
+      layout();
+    }
+
     function draw() {
       if (!shape) return;
+      var at = opening ? openingShape(performance.now() - opening) : shape;
       if (!gl) {
         paint(canvas, function (x, y, n) {
           var a = TAU * (x + 0.5) / shape.len, small = Math.sin(a * 2.3 - phase * 1.7 + 1.3);
@@ -351,25 +414,45 @@
       }
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.uniform2f(loc.uRes, canvas.width, canvas.height);
-      gl.uniform1f(loc.uMid, shape.mid);
-      gl.uniform1f(loc.uBand, shape.band);
-      gl.uniform1f(loc.uAmp, shape.amp);
-      gl.uniform1f(loc.uLen, shape.len);
+      gl.uniform1f(loc.uMid, at.mid);
+      gl.uniform1f(loc.uBand, at.band);
+      gl.uniform1f(loc.uAmp, at.amp);
+      gl.uniform1f(loc.uLen, at.len);
       gl.uniform1f(loc.uPhase, phase);
-      gl.uniform1f(loc.uSpread, shape.spread);
-      gl.uniform1f(loc.uRoom, shape.room);
+      gl.uniform1f(loc.uSpread, at.spread);
+      gl.uniform1f(loc.uRoom, at.room);
+      gl.uniform1f(loc.uRow, at.row);
+      gl.uniform1f(loc.uPullX, pullX);
+      gl.uniform1f(loc.uPull, opening ? 0 : pull);
       gl.uniform3fv(loc.uRing, [].concat.apply([], ring));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
 
-    function moving() { return gl && !gl.isContextLost() && inView && !document.hidden && !stillQuery.matches; }
+    // where the mouse wants the band: a short lean, only when it is close
+    function lean(dt) {
+      var goal = 0;
+      if (mouse) {
+        var g = grainPx(), dy = mouse[1] / g - shape.row - shape.mid;
+        if (Math.abs(dy) < shape.band * 1.1) {
+          if (Math.abs(pull) < 0.5) pullX = mouse[0] / g;
+          pullX += (mouse[0] / g - pullX) * (1 - Math.exp(-dt * 5));
+          goal = clamp(dy, -shape.band * 0.6, shape.band * 0.6) * 0.3;
+        }
+      }
+      pull += (goal - pull) * (1 - Math.exp(-dt * 3));
+    }
+
+    function moving() { return gl && !gl.isContextLost() && (inView || opening) && !document.hidden && motion(); }
     function frame(time) {
       raf = 0;
       if (!moving()) return;
       // both waves line up again after ten big ones, so the phase stays small
-      phase = (phase + TAU * clamp((time - last) / 1000, 0, 0.1) / now.wave) % (TAU * 10);
+      var dt = clamp((time - last) / 1000, 0, 0.1), ms = opening ? time - opening : 0;
+      phase = (phase + TAU * dt / now.wave * (ms ? 2.2 : 1)) % (TAU * 10);
       last = time;
-      draw();
+      if (ms > HOLD + (LAND - HOLD) * 0.7) show();
+      if (ms > LAND) land();
+      else { lean(dt); draw(); }
       raf = requestAnimationFrame(frame);
     }
     function wake() {
@@ -382,7 +465,87 @@
     new ResizeObserver(layout).observe(slot);
     new IntersectionObserver(function (e) { inView = e[e.length - 1].isIntersecting; wake(); }, { rootMargin: '15%' }).observe(slot);
     document.addEventListener('visibilitychange', wake);
-    stillQuery.addEventListener('change', function () { if (stillQuery.matches) { phase = STILL; draw(); } wake(); });
+    document.addEventListener('omt:motion', function () { if (!motion()) land(); wake(); });
+    // the next page picks the wave up where this one left it
+    window.addEventListener('pagehide', function () {
+      try { sessionStorage.setItem('omt-wave', phase); } catch (e) {}
+    });
+    window.addEventListener('pointermove', function (e) {
+      if (e.pointerType === 'mouse') mouse = [e.clientX, e.clientY + window.scrollY];
+    }, { passive: true });
+    root.addEventListener('mouseleave', function () { mouse = null; });
+    if (root.classList.contains('opening')) {
+      layout();
+      // too late to be an opening: the page was slow, or loaded in a background tab
+      if (performance.now() > 3000 || document.hidden) land(); else open();
+    }
+    return { layout: layout, open: function () { window.scrollTo(0, 0); open(); } };
+  })();
+
+  // ---- field: two wide drifts of color behind the page, thin enough to read on.
+  // Each grain keeps its place and fades in as a drift passes over it. Scrolling
+  // moves the drifts along. The pale color is left out: it would read as grey.
+  var FIELD = [
+    'precision highp float;',
+    'uniform vec2 uRes;uniform float uTime,uScroll,uAmount;uniform vec3 uA,uB;',
+    HASH,
+    'void main(){',
+    '  vec2 c=floor(gl_FragCoord.xy),p=vec2(c.x,uRes.y-c.y)/max(uRes.x,uRes.y);',
+    '  float a=.5+.5*sin(p.x*2.6+p.y*3.4+.8*sin(p.x*3.1-uTime)+uTime+uScroll);',
+    '  float b=.5+.5*sin(p.x*3.3-p.y*2.9+.8*sin(p.y*3.7+uTime)-uTime+uScroll*1.4+2.4);',
+    '  float h=hash(c+vec2(911.,17.)),on=smoothstep(0.,.03,a*a*a*uAmount-h);',
+    '  vec3 k=uA;',
+    '  if(on<=0.){on=smoothstep(0.,.03,b*b*b*uAmount-1.+h);k=uB;}',
+    '  gl_FragColor=vec4(k,1.)*on*.32;',
+    '}'
+  ].join('\n');
+  var field = document.querySelector('.ribbon') && (function () {
+    var canvas = document.createElement('canvas'), s = null, time = 2, scroll = 0, last = 0, raf = 0;
+    canvas.className = 'field';
+    canvas.setAttribute('aria-hidden', 'true');
+
+    function start() { s = shader(canvas, FIELD, ['uRes', 'uTime', 'uScroll', 'uAmount', 'uA', 'uB']); }
+    function layout() {
+      canvas.hidden = !now.field;
+      if (!s || !now.field) return;
+      fit(canvas, root.clientWidth, window.innerHeight);
+      draw();
+      wake();
+    }
+    function draw() {
+      if (!s || s.gl.isContextLost()) return;
+      var gl = s.gl, loc = s.loc, one = function (v) { return v / 255; };
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.uniform2f(loc.uRes, canvas.width, canvas.height);
+      gl.uniform1f(loc.uTime, time);
+      gl.uniform1f(loc.uScroll, scroll);
+      gl.uniform1f(loc.uAmount, now.field * 0.32);
+      gl.uniform3fv(loc.uA, rgb(ring[1]).map(one));
+      gl.uniform3fv(loc.uB, rgb(ring[3]).map(one));
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    function frame(t) {
+      raf = 0;
+      if (!s || !now.field || document.hidden || !motion()) return;
+      raf = requestAnimationFrame(frame);
+      if (t - last < 40) return;  // slow enough that 24 frames a second is plenty
+      var dt = clamp((t - last) / 1000, 0, 0.1);
+      last = t;
+      time = (time + dt * TAU / 45) % TAU;
+      scroll += (window.scrollY / window.innerHeight * 0.9 - scroll) * (1 - Math.exp(-dt * 6));
+      draw();
+    }
+    function wake() { if (!raf) raf = requestAnimationFrame(frame); }
+
+    start();
+    if (!s) return { layout: function () {} };
+    document.body.appendChild(canvas);
+    canvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); });
+    canvas.addEventListener('webglcontextrestored', function () { start(); layout(); });
+    window.addEventListener('resize', layout);
+    document.addEventListener('visibilitychange', wake);
+    document.addEventListener('omt:motion', wake);
+    layout();
     return { layout: layout };
   })();
 
@@ -396,12 +559,11 @@
       paintPage();
       paintBars();
       if (ribbon) ribbon.layout();
+      if (field) field.layout();
       document.dispatchEvent(new CustomEvent('omt:grain'));
     });
   }
 
-  if (saved && valid(saved.settings)) applyVars();
-  buildRing();
   paintPage();
   paintBars();
   if (bars) new ResizeObserver(paintBars).observe(bars);
@@ -439,6 +601,7 @@
       return ':root {\n' + block(now).map(function (v) { return '  ' + v.join(': ') + ';'; }).join('\n') + '\n}';
     },
     ink: function (color) { return inkOn(color, derive(now.colors).inks); },
+    open: ribbon && ribbon.open,
     paint: paint,
     fit: fit,
     // spots in the list for a stack of plain colors, for the panel's swatches

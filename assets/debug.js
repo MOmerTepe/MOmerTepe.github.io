@@ -19,7 +19,8 @@
     ['wave', 'one wave', 3, 30, 0.5, function (v) { return v + ' s'; }],
     ['grain-size', 'grain width', 0.5, 5, 0.5, function (v) { return v + ' px'; }],
     ['grain-spread', 'grain scatter', 0, 0.6, 0.01, function (v) { return Math.round(v * 100) + '%'; }],
-    ['grain-page', 'grain on the page', 0, 1, 0.05, function (v) { return Math.round(v * 100) + '%'; }]
+    ['grain-page', 'grain on the page', 0, 1, 0.05, function (v) { return Math.round(v * 100) + '%'; }],
+    ['field', 'color drift', 0, 1, 0.05, function (v) { return Math.round(v * 100) + '%'; }]
   ];
   var ROLES = ['first and last', 'second', 'third', 'fourth', 'fifth'];
 
@@ -86,6 +87,8 @@
   var copyBtn = el('button', { type: 'button', 'class': 'dbg-main', text: 'copy css' });
   var resetBtn = el('button', { type: 'button', text: 'reset' });
   var closeBtn = el('button', { type: 'button', 'class': 'dbg-close', 'aria-label': 'Close the debug panel', title: 'Close (Shift+D)', text: '×' });
+  var openBtn = el('button', { type: 'button', 'class': 'dbg-open', text: 'play the opening' });
+  openBtn.hidden = !grain.open;
   var note = el('p', { 'class': 'dbg-note', role: 'status' });
   var NOTE = 'Saved on this device only. To publish, paste the css over the palette block in assets/site.css.';
   // shown only where the clipboard is blocked
@@ -104,6 +107,7 @@
     else failed();
   });
   resetBtn.addEventListener('click', function () { grain.reset(); sync(); });
+  openBtn.addEventListener('click', function () { grain.open(); });
   closeBtn.addEventListener('click', function () { show(false); });
 
   var panel = el('aside', { 'class': 'dbg', id: 'debug-panel', 'aria-label': 'Debug panel: colors and grain' }, [
@@ -111,7 +115,7 @@
     swatches,
     presets,
     el('div', { 'class': 'dbg-sliders' }, sliders.map(function (s) { return s.node; })),
-    el('div', { 'class': 'dbg-actions' }, [copyBtn, resetBtn]),
+    el('div', { 'class': 'dbg-actions' }, [copyBtn, resetBtn, openBtn]),
     note,
     manual
   ]);

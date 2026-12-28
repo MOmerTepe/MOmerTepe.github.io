@@ -16,11 +16,19 @@ Open `http://localhost:8080/` for the site or `http://localhost:8080/games/` for
 
 ## Colors and grain
 
-The whole site is drawn from five colors: `#07080F, #1F4BFF, #FFF0DC, #FF8F2B, #E8382C`. They sit with a few numbers (ribbon height, wave time, grain width) in the palette block at the top of `assets/site.css`. `assets/grain.js` reads that block and draws three things from it: the moving ribbon (a WebGL fragment shader), the bars behind the selected projects, and the faint grain on the page. Dark pages run the list from the dark color; light pages walk the same list backwards from the pale one, so the ribbon always fades into the background.
+The whole site is drawn from five colors: `#07080F, #1F4BFF, #FFF0DC, #FF8F2B, #E8382C`. They sit with a few numbers (ribbon height, wave time, grain width) in the palette block at the top of `assets/site.css`. `assets/grain.js` reads that block and draws four things from it: the moving ribbon (a WebGL fragment shader), the color drifting behind the page (`--field`), the bars behind the selected projects, and the faint grain on the page. Dark pages run the list from the dark color; light pages walk the same list backwards from the pale one, so the ribbon always fades into the background.
 
 To change the colors, open the debug panel with `?debug` on any URL (for example `http://localhost:8080/?debug`) or with Shift+D. It edits the five colors, the presets, and the ribbon and grain settings live, and text colors are worked out again to stay readable. Changes stay on your device until you press "copy css" and paste the result over the palette block in `assets/site.css`. Then bump the `?v=` on `site.css` in the HTML pages so returning visitors get the new file. Visitors never load the panel unless they ask for it.
 
-The ribbon pauses off screen and shows a still frame when reduced motion is on. Text never sits on it: each page has a `.ribbon` slot, and the band stays inside.
+The ribbon pauses off screen. Text never sits on it: each page has a `.ribbon` slot, and the band stays inside.
+
+## Motion
+
+Everything appears and changes through one effect: an edge of grain that sweeps across it (`sweep` in `assets/site.css`). Titles, project bars, button hovers and the theme change all use it. Paragraphs never move.
+
+On the first visit to the home page in a tab, the ribbon fills the screen for about two seconds, then settles into its place (`open()` in `assets/grain.js`). A click, a key or a scroll skips it. The debug panel can play it again.
+
+Animations run only while `<html>` has the class `move`. The small script in each page's `<head>` sets it, unless the device asks for reduced motion. The footer has a switch that overrides this and is remembered (`omt-motion`).
 
 ## Words
 
