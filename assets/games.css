@@ -1,82 +1,45 @@
-/* Shared navigation for the collection and both game tables. */
-.game-shell.game-container, .game-shell.sh-container { max-width:var(--page-w); margin:0 auto; padding:72px 24px 64px; box-sizing:border-box; }
-.game-shell .game-header .header-left h1 { font-size:20px; }
-.game-shell .game-header .tagline { font-size:12px; }
-.game-shell .toggles { font-size:12px; gap:6px; }
-.game-shell .toggle-row { gap:10px; }
-.game-shell .game-site-nav { margin:28px 0 0; padding-bottom:18px; border-bottom:1px solid var(--line); gap:18px; font-size:12px; }
-.game-collection-bar { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:18px 0; border-bottom:1px solid var(--line); }
-.game-switcher { display:flex; flex-wrap:wrap; gap:8px 22px; font:11px 'IBM Plex Mono',monospace; }
-.game-switcher a { color:var(--text3); text-decoration:none; padding:5px 0; border-bottom:1px solid transparent; }
-.game-switcher a:hover, .game-switcher a.active { color:var(--text); }
-.game-switcher a.active { border-bottom-color:currentColor; }
-.game-collection-bar .text-button { margin:0; white-space:nowrap; font-size:11px; }
-.game-collection-bar a:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-.game-shell .table-heading { margin-top:24px; }
+/* The Games collection, and the site chrome around the Secret Hitler table. */
+.games-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(32px, 4vw, 56px); }
+.game-card { min-width: 0; display: flex; flex-direction: column; }
+.game-art { position: relative; height: clamp(240px, 27vw, 360px); overflow: hidden; }
+.exchange-art { background: var(--c2); }
+.exchange-art svg { display: block; width: 100%; height: 100%; }
+.secret-art { background: var(--c5); }
+.secret-art-word { position: absolute; left: 7%; top: 9%; font: 500 clamp(40px, 5vw, 72px)/.94 var(--sans); letter-spacing: -.055em; color: var(--day); }
+.secret-art-word i { display: block; font-style: normal; color: var(--c1); }
+.secret-art-cards { position: absolute; right: 7%; bottom: -6%; width: 270px; height: 250px; }
+.secret-art-cards img { position: absolute; width: 140px; height: 204px; object-fit: cover; background: #fff; transition: transform .25s ease-out; }
+.secret-art-cards img:first-child { transform: rotate(-14deg); left: 0; top: 30px; }
+.secret-art-cards img:last-child { transform: rotate(9deg); right: 0; top: 0; }
+.secret-card:hover .secret-art-cards img:first-child { transform: rotate(-18deg) translateY(-6px); }
+.secret-card:hover .secret-art-cards img:last-child { transform: rotate(13deg) translateY(-6px); }
+.game-card-body { display: flex; flex: 1; flex-direction: column; align-items: flex-start; padding-top: 22px; }
+.game-card h2 { margin: 0; font: 500 clamp(30px, 3.6vw, 48px)/1.05 var(--sans); letter-spacing: -.045em; }
+.game-card-meta { margin: 10px 0 0; font: 500 14px/1.5 var(--mono); color: var(--text3); }
+.game-description { margin: 16px 0 0; max-width: 34em; color: var(--text2); }
+.game-features { margin: 14px 0 26px; font: 500 14px/1.5 var(--mono); color: var(--text3); }
+.game-card .button { margin-top: auto; }
+.games-credit { margin: 40px 0 0; font-size: 15px; line-height: 1.6; color: var(--text3); }
+.games-guide ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px clamp(28px, 4vw, 56px); list-style: none; padding: 0; margin: 32px 0 0; }
+.games-guide li { padding-top: 18px; border-top: 1px solid var(--line2); }
+.games-guide h3 { margin: 0 0 8px; font: 500 21px/1.25 var(--sans); letter-spacing: -.02em; }
+.games-guide p { margin: 0; color: var(--text2); }
 
-/* The Games collection uses the same type, paper, borders, and preferences as the portfolio. */
-.games-intro { margin:48px 0 30px; }
-.games-intro h2 { font:500 20px/1.3 'IBM Plex Mono',monospace; margin:0 0 16px; text-wrap:balance; }
-.games-intro > p:not(.section-h) { color:var(--text2); max-width:60ch; margin:0 0 14px; }
-.games-note { font:11px 'IBM Plex Mono',monospace; color:var(--text3); }
-.games-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; }
-.game-card { min-width:0; border:1px solid var(--line2); display:flex; flex-direction:column; }
-.game-card:hover { border-color:var(--text3); }
-.game-art { height:210px; position:relative; overflow:hidden; border-bottom:1px solid var(--line2); }
-.exchange-art { background:var(--sunken); }
-.exchange-art svg { width:100%; height:100%; display:block; }
-.secret-art { background:var(--sunken); }
-.secret-art-word { position:absolute; left:9%; top:30%; font:500 28px/1.15 'IBM Plex Mono',monospace; color:var(--text); }
-.secret-art-word i { display:block; color:var(--text3); font-style:normal; }
-.secret-art-cards { position:absolute; width:205px; height:190px; right:6%; top:26px; }
-.secret-art-cards img { position:absolute; width:104px; height:152px; object-fit:cover; border:1px solid var(--line2); background:#fff; }
-.secret-art-cards img:first-child { transform:rotate(-15deg); left:4px; top:16px; }
-.secret-art-cards img:last-child { transform:rotate(12deg); right:0; top:0; }
-.secret-card:hover .secret-art-cards img:first-child { transform:rotate(-19deg) translateY(-3px); }
-.secret-card:hover .secret-art-cards img:last-child { transform:rotate(16deg) translateY(-3px); }
-.game-card-body { display:flex; flex-direction:column; flex:1; padding:25px; }
-.game-card-meta { display:flex; flex-wrap:wrap; justify-content:space-between; gap:7px 16px; font:11px/1.5 'IBM Plex Mono',monospace; color:var(--text3); }
-.game-card-meta > :last-child { white-space:nowrap; }
-.game-card h3 { margin:14px 0 10px; font:500 15px/1.35 'IBM Plex Mono',monospace; }
-.game-description { margin:0 0 20px; font-size:14px; color:var(--text2); text-wrap:pretty; }
-.game-features { list-style:none; padding:0; margin:0 0 25px; display:flex; flex-wrap:wrap; gap:7px; font:11px/1.5 'IBM Plex Mono',monospace; }
-.game-features li { padding:4px 7px; border:1px solid var(--line2); }
-.game-card-action { margin-top:auto; display:flex; flex-direction:column; gap:9px; }
-.game-card-action > span { font:11px/1.5 'IBM Plex Mono',monospace; color:var(--text3); }
-.game-card-action a { display:block; padding:13px 14px; text-decoration:none; font:11px/1.5 'IBM Plex Mono',monospace; border:1px solid var(--text); text-align:center; }
-.game-card-action a:hover { background:var(--text); color:var(--bg); }
-.game-card-action a:focus-visible { outline:2px solid var(--focus); outline-offset:1px; }
-.games-credit { margin:16px 0 0; font:11px/1.8 'IBM Plex Mono',monospace; color:var(--text3); }
-.games-credit a { text-decoration-color:var(--line2); text-underline-offset:3px; }
-.games-guide { margin-top:44px; padding-top:26px; border-top:1px solid var(--line); }
-.games-guide ol { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:28px; list-style:none; padding:0; margin:22px 0 0; }
-.guide-number { font:11px 'IBM Plex Mono',monospace; color:var(--text3); }
-.games-guide h3 { font:500 13px/1.4 'IBM Plex Mono',monospace; margin:9px 0 6px; }
-.games-guide p { font-size:13px; color:var(--text3); margin:0; }
-@media(max-width:760px) {
-  .games-grid { gap:16px; }
-  .game-card-body { padding:19px; }
-  .secret-art-cards { right:-30px; }
-  .secret-art-word { left:6%; font-size:24px; }
+/* Site chrome around the Secret Hitler table */
+.game-shell.sh-container { max-width: none; margin: 0; padding: 0 var(--gutter) 28px; }
+.game-shell .top { padding-inline: 0; }
+.game-collection-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 20px; padding: 12px 0; border-block: 1px solid var(--line2); font: 500 14px/1.45 var(--mono); }
+.game-switcher { display: flex; flex-wrap: wrap; gap: 0 22px; }
+.game-switcher a { padding: 8px 0; color: var(--text3); text-decoration: none; }
+.game-switcher a:hover { color: var(--accent); }
+.game-switcher a.active { color: var(--text); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
+.game-collection-bar .text-button { margin: 0; white-space: nowrap; font-size: 14px; }
+
+@media (max-width: 720px) {
+  .games-grid, .games-guide ol { grid-template-columns: minmax(0, 1fr); }
+  .games-grid { gap: 56px; }
+  .game-collection-bar { font-size: 13px; }
 }
-@media(max-width:600px) {
-  .games-grid, .games-guide ol { grid-template-columns:1fr; }
-  .games-container .header-left h1 { font-size:15px; }
-  .games-container .tagline { font-size:11px; }
-  .games-container .toggles { font-size:11px; }
-  .games-container .toggle-row { gap:7px; }
-  .games-intro { margin-top:38px; }
-  .game-art { height:190px; }
-  .secret-art-cards { right:9%; top:20px; }
-  .secret-art-word { left:10%; font-size:28px; }
-  .games-guide ol { gap:22px; }
-  .games-container footer { margin-top:42px; flex-wrap:wrap; }
-  .game-shell.game-container, .game-shell.sh-container { padding-inline:14px; }
-  .game-shell .game-header .header-left h1 { font-size:15px; }
-  .game-shell .game-header .tagline { font-size:11px; }
-  .game-shell .toggles { font-size:11px; gap:4px; }
-  .game-shell .toggle-row { gap:7px; }
-  .game-collection-bar { align-items:flex-start; flex-wrap:wrap; gap:8px; padding:12px 0; }
-  .game-switcher { gap:16px; font-size:11px; }
-  .game-collection-bar .text-button { font-size:11px; padding:5px 0; }
+@media (max-width: 1000px) {
+  .secret-art-cards { right: 3%; transform: scale(.76); transform-origin: 100% 100%; }
 }

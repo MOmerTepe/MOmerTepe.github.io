@@ -84,7 +84,7 @@
   }
 
   function badge(text, x, y) {
-    ctx.font = '9.5px "IBM Plex Mono", monospace';
+    ctx.font = '9.5px "Geist Mono", monospace';
     var w = ctx.measureText(text).width + 10;
     ctx.globalAlpha = 0.45;
     ctx.strokeRect(x + 0.5, y + 0.5, w, 16);
@@ -101,7 +101,7 @@
     ctx.lineWidth = 1;
 
     // header
-    ctx.font = '10.5px "IBM Plex Mono", monospace';
+    ctx.font = '10.5px "Geist Mono", monospace';
     ctx.textAlign = 'left';
     ctx.globalAlpha = 0.8;
     ctx.fillText('queue', 16, 24);
@@ -131,7 +131,7 @@
       ctx.globalAlpha = fade;
 
       // filename
-      ctx.font = '10.5px "IBM Plex Mono", monospace';
+      ctx.font = '10.5px "Geist Mono", monospace';
       ctx.textAlign = 'left';
       ctx.globalAlpha = 0.75 * fade;
       ctx.fillText(j.name, 16 + w1 + 22 + 60, y + 12);

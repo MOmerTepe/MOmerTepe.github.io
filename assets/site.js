@@ -120,7 +120,6 @@
   var strings = {
     en: {
       gamesH: "Games",
-      gamesTagline: "Games for friends",
       gamesTitle: "Good company. Friendly competition.",
       gamesIntro: "Two tables, one place. Pick a game, share a room, and bring your friends.",
       gamesNote: "Free to play · no accounts needed",
@@ -238,7 +237,6 @@
     },
     tr: {
       gamesH: "Oyunlar",
-      gamesTagline: "Arkadaşlar için oyunlar",
       gamesTitle: "İyi arkadaşlar. Tatlı rekabet.",
       gamesIntro: "İki masa, tek adres. Oyununu seç, bir oda paylaş ve arkadaşlarını davet et.",
       gamesNote: "Ücretsiz · hesap gerekmez",

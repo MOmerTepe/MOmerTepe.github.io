@@ -322,7 +322,7 @@
     ctx.strokeStyle = ink;
     ctx.fillStyle = ink;
     ctx.lineWidth = 1;
-    ctx.font = '11px "IBM Plex Mono", monospace';
+    ctx.font = '11px "Geist Mono", monospace';
 
     var camH = H - TOP_H - STRIP_H - TL_H;
     drawTop();
