@@ -20,10 +20,10 @@
       sortYear: 2026,
       sortMonth: 11,
       url: '/projects/hexcam/',
-      meta: { en: '2026 · Mac app', tr: '2026 · Mac uygulaması' },
+      meta: { en: '2026 · Mac, iPhone, iPad', tr: '2026 · Mac, iPhone, iPad' },
       desc: {
-        en: "A Mac app for Tesla dashcam videos. All six cameras play together.",
-        tr: "Tesla araç kamerası videoları için bir Mac uygulaması. Altı kamera birlikte oynar."
+        en: "An app for Tesla dashcam videos. All six cameras play together. Coming soon.",
+        tr: "Tesla araç kamerası videoları için bir uygulama. Altı kamera birlikte oynar. Yakında."
       }
     },
     {
@@ -121,15 +121,20 @@
       whyH: 'Why I made it',
       howH: 'How it works',
 
-      hexLede: 'HexCam is a Mac app for Tesla dashcam videos. All six cameras play together.',
+      hexLede: 'HexCam is an app for Tesla dashcam videos. All six cameras play together.',
+      hexSoon: 'For Mac, iPhone and iPad. Coming soon to the App Store.',
       hexSite: 'go to hexcam.app ↗',
-      hexStat1l: 'cameras', hexStat2l: 'timeline', hexStat3l: 'native app',
+      hexStat1l: 'cameras', hexStat2l: 'timeline', hexStat3l: 'iPhone and iPad too',
       hexDemoCap: 'This is a small demo, not the real app. Drag the timeline. All six cameras move together.',
       hexWhy: 'Tesla saves a separate video for each camera. To check one moment, you open every file and line them up by hand. I had to do that after a small car accident. HexCam does it for you.',
-      hexStep1k: 'Open.', hexStep1t: ' Pick your TeslaCam folder.',
+      hexStep1k: 'Open.', hexStep1t: " Plug in your car's USB drive. Pick the TeslaCam folder.",
       hexStep2k: 'Play.', hexStep2t: ' All six cameras stay in sync.',
       hexStep3k: 'Check.', hexStep3t: " See the car's speed, steering, brakes and route next to the video.",
-      hexStep4k: 'Connect.', hexStep4t: ' HexCam has connectivity features too. See hexcam.app.',
+      hexStep4k: 'Save.', hexStep4t: ' Keep only the part you need. Save it as a video to share.',
+      hexStep5k: 'Connect.', hexStep5t: ' Send clips from your Mac to iCloud. Watch them on your iPhone or iPad.',
+      goodH: 'Good to know',
+      hexGood1: 'Watching and saving videos is free. Car data and iCloud are a one-time purchase.',
+      hexGood2: 'No account needed. Your videos stay on your device, unless you send them to iCloud.',
 
       vrpName: 'VR body tracking',
       vrpLede: 'This puts your whole body in VR games. It uses two ordinary cameras.',
@@ -214,15 +219,20 @@
       whyH: 'Neden yaptım',
       howH: 'Nasıl çalışıyor',
 
-      hexLede: 'HexCam, Tesla araç kamerası videoları için bir Mac uygulaması. Altı kamera birlikte oynar.',
+      hexLede: 'HexCam, Tesla araç kamerası videoları için bir uygulama. Altı kamera birlikte oynar.',
+      hexSoon: 'Mac, iPhone ve iPad için. Yakında App Store’da.',
       hexSite: 'hexcam.app’e git ↗',
-      hexStat1l: 'kamera', hexStat2l: 'zaman çizgisi', hexStat3l: 'yerel uygulama',
+      hexStat1l: 'kamera', hexStat2l: 'zaman çizgisi', hexStat3l: 'iPhone ve iPad de',
       hexDemoCap: 'Bu küçük bir demo, gerçek uygulama değil. Zaman çizgisini sürükle. Altı kamera birlikte hareket eder.',
       hexWhy: 'Tesla her kamera için ayrı bir video kaydeder. Tek bir ana bakmak için her dosyayı açıp elle hizalaman gerekir. Küçük bir trafik kazasından sonra bunu yapmak zorunda kaldım. HexCam bunu senin yerine yapar.',
-      hexStep1k: 'Aç.', hexStep1t: ' TeslaCam klasörünü seç.',
+      hexStep1k: 'Aç.', hexStep1t: ' Aracının USB belleğini tak. TeslaCam klasörünü seç.',
       hexStep2k: 'Oynat.', hexStep2t: ' Altı kamera aynı anda ilerler.',
       hexStep3k: 'İncele.', hexStep3t: ' Aracın hızı, direksiyonu, freni ve rotası videonun yanında durur.',
-      hexStep4k: 'Bağlan.', hexStep4t: ' HexCam’in bağlantı özellikleri de var. Ayrıntılar hexcam.app’te.',
+      hexStep4k: 'Kaydet.', hexStep4t: ' Yalnızca gereken kısmı tut. Paylaşmak için video olarak kaydet.',
+      hexStep5k: 'Bağlan.', hexStep5t: ' Klipleri Mac’inden iCloud’a gönder. iPhone’unda ya da iPad’inde izle.',
+      goodH: 'Bilmen gerekenler',
+      hexGood1: 'Video izlemek ve kaydetmek ücretsiz. Araç verisi ve iCloud için bir kez ödeme yapılır.',
+      hexGood2: 'Hesap gerekmez. Sen iCloud’a göndermedikçe videoların cihazında kalır.',
 
       vrpName: 'VR vücut takibi',
       vrpLede: 'Tüm vücudunu VR oyunlarına taşır. İki sıradan kamera kullanır.',
