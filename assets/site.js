@@ -124,7 +124,7 @@
       hexSoon: 'For Mac, iPhone and iPad. Coming soon to the App Store.',
       hexSite: 'go to hexcam.app ↗',
       hexStat1l: 'cameras', hexStat2l: 'timeline', hexStat3l: 'iPhone and iPad too',
-      hexDemoCap: 'This is a small demo, not the real app. Drag the timeline. All six cameras move together.',
+      hexDemoCap: 'This is a small demo, not the real app. Drag the timeline, or double-click a camera to make it bigger.',
       hexWhy: 'Tesla saves a separate video for each camera. To check one moment, you open every file and line them up by hand. I had to do that after a small car accident. HexCam does it for you.',
       hexStep1k: 'Open.', hexStep1t: " Plug in your car's USB drive. Pick the TeslaCam folder.",
       hexStep2k: 'Play.', hexStep2t: ' All six cameras stay in sync.',
@@ -223,7 +223,7 @@
       hexSoon: 'Mac, iPhone ve iPad için. Yakında App Store’da.',
       hexSite: 'hexcam.app’e git ↗',
       hexStat1l: 'kamera', hexStat2l: 'zaman çizgisi', hexStat3l: 'iPhone ve iPad de',
-      hexDemoCap: 'Bu küçük bir demo, gerçek uygulama değil. Zaman çizgisini sürükle. Altı kamera birlikte hareket eder.',
+      hexDemoCap: 'Bu küçük bir demo, gerçek uygulama değil. Zaman çizgisini sürükle ya da büyütmek için bir kameraya çift tıkla.',
       hexWhy: 'Tesla her kamera için ayrı bir video kaydeder. Tek bir ana bakmak için her dosyayı açıp elle hizalaman gerekir. Küçük bir trafik kazasından sonra bunu yapmak zorunda kaldım. HexCam bunu senin yerine yapar.',
       hexStep1k: 'Aç.', hexStep1t: ' Aracının USB belleğini tak. TeslaCam klasörünü seç.',
       hexStep2k: 'Oynat.', hexStep2t: ' Altı kamera aynı anda ilerler.',
@@ -485,7 +485,8 @@
     body.appendChild(group(t.groupUni, uni));
   }
 
-  function render() {
+  // Everything that changes with the language.
+  function fill() {
     var t = strings[state.lang] || strings.en;
 
     var titleKey = document.body.getAttribute('data-title') || TITLE_KEYS[page];
@@ -495,6 +496,50 @@
     for (var i = 0; i < nodes.length; i++) {
       setText(nodes[i], t[nodes[i].getAttribute('data-i18n')]);
     }
+
+    document.querySelectorAll('.site-nav a, .toggle-row button').forEach(function (el) {
+      el.style.setProperty('--n', el.textContent.length);  // the length of its underline
+    });
+
+    var motionSwitch = $('motion-switch');
+    if (motionSwitch) motionSwitch.textContent = moving() ? t.motionOff : t.motionOn;
+
+    if (page === 'home') renderFeatured(t);
+    if (page === 'projects') renderProjectsPage(t);
+  }
+
+  // The two languages rarely need the same room. Each text gets the larger of
+  // the two, so nothing else on the page moves when the language changes.
+  var TEXTS = '.stats *, .crumb-row, .repo-line1, main p, main h1, main h2, main h3, main li, main dt, main dd, main .button, .page > footer > *, .consent p, .consent button';
+  function holdPlaces() {
+    var lang = state.lang;
+    function sizes(l) {
+      state.lang = l;
+      fill();
+      var els = Array.prototype.slice.call(document.querySelectorAll(TEXTS));
+      els.forEach(function (el) { el.style.minHeight = el.style.minWidth = ''; });
+      return els.map(function (el) {
+        var s = getComputedStyle(el), px = parseFloat;
+        return {
+          el: el,
+          h: el.getBoundingClientRect().height - px(s.paddingTop) - px(s.paddingBottom) - px(s.borderTopWidth) - px(s.borderBottomWidth),
+          w: el.getBoundingClientRect().width - px(s.paddingLeft) - px(s.paddingRight) - px(s.borderLeftWidth) - px(s.borderRightWidth),
+          // its width moves others only when they stand side by side
+          beside: s.display === 'inline-block' || /flex|grid/.test(getComputedStyle(el.parentNode).display)
+        };
+      });
+    }
+    var other = sizes(lang === 'en' ? 'tr' : 'en');
+    sizes(lang).forEach(function (now, i) {
+      var was = other[i];
+      if (!was) return;
+      if (was.h > now.h + 0.1) now.el.style.minHeight = was.h + 'px';
+      if (now.beside && was.w > now.w + 0.1) now.el.style.minWidth = was.w + 'px';
+    });
+  }
+
+  function render() {
+    holdPlaces();
 
     var copyright = $('copyright');
     if (copyright) copyright.textContent = '© ' + new Date().getFullYear() + ' Mehmet Ömer Tepe';
@@ -512,12 +557,6 @@
     $('theme-system').classList.toggle('active', state.theme === 'system');
     $('theme-light').classList.toggle('active', state.theme === 'light');
     $('theme-dark').classList.toggle('active', state.theme === 'dark');
-
-    var motionSwitch = $('motion-switch');
-    if (motionSwitch) motionSwitch.textContent = moving() ? t.motionOff : t.motionOn;
-
-    if (page === 'home') renderFeatured(t);
-    if (page === 'projects') renderProjectsPage(t);
 
     // let page-local scripts (e.g. the case-study demo) react to lang/theme changes
     try { document.dispatchEvent(new CustomEvent('omt:render')); } catch (e) {}
@@ -704,5 +743,14 @@
   initPrivacy();
   render();
   initReveal();
+
+  // the room each text needs depends on the width of the page and on its font
+  var width = window.innerWidth;
+  window.addEventListener('resize', function () {
+    if (window.innerWidth === width) return;
+    width = window.innerWidth;
+    render();
+  });
+  if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(render);
   if (page === 'projects') fetchRepos();
 })();

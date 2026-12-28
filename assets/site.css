@@ -158,11 +158,17 @@ p { text-wrap: pretty; }
 .site-nav { display: flex; flex-wrap: wrap; gap: 0 22px; }
 .site-nav a { padding: 8px 0; text-decoration: none; color: var(--off); }
 .toggle-row button, .site-nav a, .game-switcher a {
+  --line: calc(var(--n, 99) * 1ch); /* as long as the word, which site.js counts */
   background: linear-gradient(currentColor 0 0) 0 calc(100% - 1px) / 0 2px no-repeat;
   transition: background-size .35s var(--ease), color .2s;
 }
-:is(.toggle-row button, .site-nav a, .game-switcher a):hover { color: var(--accent); background-size: 100% 2px; }
-:is(.toggle-row button, .site-nav a, .game-switcher a).active { color: var(--text); background-size: 100% 2px; }
+:is(.toggle-row button, .site-nav a, .game-switcher a):hover { color: var(--accent); background-size: min(100%, var(--line)) 2px; }
+:is(.toggle-row button, .site-nav a, .game-switcher a).active { color: var(--text); background-size: min(100%, var(--line)) 2px; }
+/* The longest word of either language fits, so the menu stays put when it changes. */
+.site-nav a:nth-child(1) { min-width: 9ch; }
+.site-nav a:nth-child(3) { min-width: 8ch; }
+.site-nav a:nth-child(4) { min-width: 7ch; }
+#theme-light { min-width: 5ch; }
 .toggle-row.lang { position: relative; }
 .toggle-row.lang button { background: none; }
 .lang::after { /* one line for both languages; it stretches across, then lets go */
@@ -390,6 +396,9 @@ a.repo-row:hover .repo-name { color: var(--accent); }
 .stat-l { font: 500 14px/1.45 var(--mono); color: var(--text3); }
 .demo-box { margin-top: 28px; background: var(--sunken); border: 1px solid var(--line2); }
 .demo-box canvas { display: block; width: 100%; touch-action: pan-y; cursor: grab; }
+.demo-box.app { background: none; border: 0; }
+.demo-box.app canvas { cursor: default; border-radius: 14px; }
+.demo-box.app canvas:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 .demo-caption { margin: 16px 0 0; max-width: 74ch; font-size: 15px; color: var(--text3); }
 .steps { margin: 0; padding: 0; list-style: none; max-width: var(--measure); }
 .steps li { padding: 18px 0; border-top: 1px solid var(--line2); }
@@ -454,7 +463,7 @@ a.repo-row:hover .repo-name { color: var(--accent); }
   .top .site-nav a[href="/games/"] { margin-left: 14px; }
   .top .site-nav a[href="/games/"]::before { left: -15px; }
   .split, .repo-row { grid-template-columns: minmax(0, 1fr); }
-  .stats { grid-template-columns: repeat(2, auto); justify-content: start; column-gap: 48px; }
+  .stats { grid-template-columns: repeat(2, minmax(0, auto)); justify-content: start; column-gap: clamp(20px, 12vw, 48px); }
 }
 
 /* The grain edge: 160 x 128 grains, solid on the left, empty on the right. */

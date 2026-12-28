@@ -34,6 +34,8 @@ Animations run only while `<html>` has the class `move`. The small script in eac
 
 All page text lives in `assets/site.js`, in English and Turkish. Keep it plain: short sentences, common words, one idea at a time, the most useful thing first.
 
+The page keeps still when the language changes: `holdPlaces()` in `assets/site.js` measures each text in both languages and reserves the larger size, and the menu items have fixed widths in `assets/site.css`.
+
 ## Games
 
 The Games tab at `/games/` is the single entry point for both games. It shares the portfolio's theme and language preferences and lists player counts, modes, and direct play links. Secret Hitler uses the same site navigation and game switcher, styled in `assets/games.css`; Istanbul Exchange fills the screen and keeps its own look. Games are kept out of the project catalog; the homepage points to the collection.
@@ -64,7 +66,7 @@ Keep HTTPS enabled in GitHub Pages. Room signaling and WebRTC connectivity depen
 
 - `index.html` - home: about, selected projects, contact
 - `projects/` - all projects: "My own" and "At university". They come from the catalog in `assets/site.js`; new public GitHub repos are added by themselves, except forks and the names in `HIDDEN_REPOS`
-- `projects/<slug>/` - a page for HexCam and one for VR body tracking, each with an interactive canvas schematic (`demo.js`, vanilla JS, no dependencies)
+- `projects/<slug>/` - a page for HexCam and one for VR body tracking, each with an interactive canvas demo (`demo.js`, vanilla JS, no dependencies). The HexCam demo draws the current app window (the iPhone screen on small displays) in the site's colors; when the app's layout changes, update it from the screenshots on hexcam.app
 - `resume/` - inline SVG preview (`assets/resume-preview.svg`) + download link (`assets/resume.pdf`)
 - `games/` - shared collection page for both games
 - `secret-hitler/` - multiplayer social deduction game, official resources, and practice bots

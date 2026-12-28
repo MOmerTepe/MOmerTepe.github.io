@@ -25,7 +25,7 @@ function refreshLabels(){
   document.documentElement.lang=lang;document.documentElement.style.colorScheme=theme==='system'?'light dark':theme;
   document.title=`Secret Hitler · ${t('Games','Oyunlar')} · Ömer Tepe`;
   const copy={home:t('home','ana sayfa'),projects:t('projects','projeler'),games:t('games','oyunlar'),gamesTitle:t('Games','Oyunlar'),resume:t('resume','özgeçmiş'),siteLabel:t('Site navigation','Site gezinme'),languageLabel:t('Language','Dil'),themeLabel:t('Color theme','Renk teması'),how:t('how to play ↗','nasıl oynanır ↗'),edition:t('BLUFFING GAME','BLÖF OYUNU'),original:t('THE ORIGINAL GAME','ORİJİNAL OYUN'),sourceText:t('Read the original rules, or print the game.','Orijinal kuralları oku ya da oyunu yazdır.'),rulebook:t('Official rulebook ↗','Resmî kurallar ↗'),printPlay:t('Print & play ↓','Yazdır ve oyna ↓'),credits:t('credits + license ↗','katkılar + lisans ↗'),unofficial:t('Unofficial, noncommercial adaptation.','Resmî olmayan, ticari olmayan uyarlama.')};
-  document.querySelectorAll('[data-label]').forEach(e=>e.textContent=copy[e.dataset.label]);
+  document.querySelectorAll('[data-label]').forEach(e=>{e.textContent=copy[e.dataset.label];e.style.setProperty('--n',e.textContent.length);});
   document.querySelectorAll('[data-label-aria]').forEach(e=>e.setAttribute('aria-label',copy[e.dataset.labelAria]));
   document.querySelectorAll('[data-lang]').forEach(e=>e.classList.toggle('active',e.dataset.lang===lang));document.querySelectorAll('[data-theme]').forEach(e=>{e.classList.toggle('active',e.dataset.theme===theme);e.textContent=({system:t('system','sistem'),light:t('light','açık'),dark:t('dark','koyu')})[e.dataset.theme];});
 }
